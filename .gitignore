@@ -1,0 +1,10 @@
+/target
+/ornek-videolar
+/şarkı sözleri
+*.mp4
+*.mkv
+*.webm
+*.mov
+*.mp3
+*.wav
+*.pem

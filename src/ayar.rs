@@ -1,0 +1,59 @@
+//! Son seçilen biçim ve kalite.
+
+use crate::kayit::Kalite;
+use crate::sahne::Bicim;
+use gtk::glib;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ayar {
+    pub bicim: Bicim,
+    pub kalite: Kalite,
+}
+
+impl Default for Ayar {
+    fn default() -> Self {
+        Self { bicim: Bicim::Yatay, kalite: Kalite::K4 }
+    }
+}
+
+fn yol() -> PathBuf {
+    glib::user_config_dir().join("tellal/ayar.json")
+}
+
+impl Ayar {
+    pub fn oku() -> Self {
+        Self::dosyadan(&yol())
+    }
+    pub fn yaz(&self) {
+        if let Err(h) = self.dosyaya(&yol()) {
+            eprintln!("ayar yazılamadı: {h}");
+        }
+    }
+    fn dosyadan(y: &Path) -> Self {
+        std::fs::read(y).ok().and_then(|v| serde_json::from_slice(&v).ok()).unwrap_or_default()
+    }
+    fn dosyaya(&self, y: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(y.parent().unwrap())?;
+        std::fs::write(y, serde_json::to_vec_pretty(self)?)
+    }
+}
+
+#[cfg(test)]
+mod testler {
+    use super::*;
+
+    #[test]
+    fn yazilan_okunur_bozuk_varsayilandir() {
+        let g = tempfile::tempdir().unwrap();
+        let y = g.path().join("a/ayar.json");
+        assert_eq!(Ayar::dosyadan(&y), Ayar::default());
+        let a = Ayar { bicim: Bicim::Dikey, kalite: Kalite::K1080 };
+        a.dosyaya(&y).unwrap();
+        assert_eq!(Ayar::dosyadan(&y), a);
+        std::fs::write(&y, "{bozuk").unwrap();
+        assert_eq!(Ayar::dosyadan(&y), Ayar::default());
+    }
+}

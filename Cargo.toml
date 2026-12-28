@@ -1,0 +1,42 @@
+[package]
+name = "tellal"
+version = "0.0.1"
+edition = "2024"
+description = "Şarkı sözlerini müzikle aynı anda canlandıran video yapıcı"
+license = "MIT"
+rust-version = "1.95"
+publish = false
+
+[dependencies]
+adw = { package = "libadwaita", version = "0.9.2", features = ["v1_5"] }
+anyhow = "1"
+async-channel = "2"
+bytemuck = { version = "1.25", features = ["derive"] }
+glam = { version = "0.34", features = ["bytemuck"] }
+gtk = { package = "gtk4", version = "0.11.5", features = ["v4_14"] }
+libc = "0.2"
+lyon_tessellation = "1.0.23"
+ort = { version = "=2.0.0-rc.11", features = ["download-binaries"] }
+pollster = "1"
+rapier3d = { version = "0.36.1", features = ["enhanced-determinism"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+rustybuzz = "0.20.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+stem-splitter-core = { version = "=1.2.0", default-features = false }
+unicode-normalization = "0.1"
+wgpu = "31.0.1"
+
+[dev-dependencies]
+tempfile = "3.27"
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+lto = "thin"
+strip = true

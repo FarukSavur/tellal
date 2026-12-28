@@ -1,0 +1,16 @@
+pub mod ayar;
+pub mod ayir;
+pub mod cizim;
+pub mod dil;
+pub mod hizala;
+pub mod is;
+pub mod kayit;
+pub mod modeller;
+pub mod pencere;
+pub mod proje;
+pub mod sagla;
+pub mod sahne;
+pub mod ses;
+pub mod soz;
+pub mod surec;
+pub mod uygulama;

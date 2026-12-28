@@ -1,0 +1,152 @@
+//! Sahnelerin ortak araçları: rastgelelik, yumuşatma, paletler, söz anlamları.
+
+use glam::Vec3;
+
+/// Aynı tohumdan hep aynı diziyi verir.
+#[derive(Debug, Clone)]
+pub struct Rast(u64);
+
+impl Rast {
+    pub fn yeni(tohum: u64) -> Self {
+        Self(tohum ^ 0x5851_f42d_4c95_7f2d)
+    }
+    pub fn sayi(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+    /// 0 ile 1 arası.
+    pub fn oran(&mut self) -> f32 {
+        (self.sayi() >> 40) as f32 / (1u64 << 24) as f32
+    }
+    pub fn ara(&mut self, a: f32, b: f32) -> f32 {
+        a + (b - a) * self.oran()
+    }
+    pub fn isaret(&mut self) -> f32 {
+        if self.sayi() & 1 == 0 { 1.0 } else { -1.0 }
+    }
+    pub fn sec<T: Copy>(&mut self, d: &[T]) -> T {
+        d[(self.sayi() % d.len() as u64) as usize]
+    }
+    pub fn yon(&mut self) -> Vec3 {
+        Vec3::new(self.ara(-1.0, 1.0), self.ara(-1.0, 1.0), self.ara(-1.0, 1.0)).normalize_or(Vec3::X)
+    }
+}
+
+pub fn karma(s: &str) -> u64 {
+    s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
+}
+
+pub fn ic(x: f32) -> f32 {
+    x.clamp(0.0, 1.0)
+}
+/// Hızlı başlar, yavaş biter.
+pub fn cik(x: f32) -> f32 {
+    1.0 - (1.0 - ic(x)).powi(4)
+}
+/// Yavaş başlar, hızlı biter.
+pub fn gir(x: f32) -> f32 {
+    ic(x).powi(3)
+}
+pub fn yumusak(x: f32) -> f32 {
+    let x = ic(x);
+    x * x * x * (x * (x * 6.0 - 15.0) + 10.0)
+}
+/// Hedefi biraz aşıp geri gelir.
+pub fn as_(x: f32) -> f32 {
+    let x = ic(x) - 1.0;
+    1.0 + 2.9 * x * x * x + 1.9 * x * x
+}
+
+pub fn renk(onalti: u32) -> Vec3 {
+    let k = |n: u32| (((onalti >> n) & 255) as f32 / 255.0).powf(2.2);
+    Vec3::new(k(16), k(8), k(0))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Palet {
+    pub duvar: u32,
+    pub ana: u32,
+    pub vurgu: [u32; 2],
+    pub desen: u32,
+}
+
+pub const PALETLER: [Palet; 9] = [
+    Palet { duvar: 0x15171c, ana: 0xf4f1ea, vurgu: [0xf5c518, 0x18c08f], desen: 0 },
+    Palet { duvar: 0xf2eee3, ana: 0x23242a, vurgu: [0xd4122a, 0x23242a], desen: 0 },
+    Palet { duvar: 0x2fae6b, ana: 0xfdfcf5, vurgu: [0x11301f, 0xffe45c], desen: 1 },
+    Palet { duvar: 0xe0b628, ana: 0x1d1b16, vurgu: [0xffffff, 0xb3121d], desen: 0 },
+    Palet { duvar: 0x3d9cb8, ana: 0x15222a, vurgu: [0xffffff, 0xffd93b], desen: 2 },
+    Palet { duvar: 0x1c1030, ana: 0xffffff, vurgu: [0xff3d7f, 0x45d7ff], desen: 3 },
+    Palet { duvar: 0xc4202f, ana: 0xfff6e8, vurgu: [0x1a0c0e, 0xffd23e], desen: 1 },
+    Palet { duvar: 0x0f2436, ana: 0xf0f6fa, vurgu: [0x3fb2ff, 0xff5a4f], desen: 2 },
+    Palet { duvar: 0xa3b84a, ana: 0xffffff, vurgu: [0xb00f28, 0x1f2410], desen: 0 },
+];
+
+/// Sözün anlamından gelen etki.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Etki {
+    Ates,
+    Patlama,
+    Dusus,
+    Donus,
+    Kirilma,
+    Karanlik,
+    Kalp,
+}
+
+const DURAK: [&str; 26] = [
+    "ve", "bu", "bir", "de", "da", "ile", "ki", "ne", "o", "şu", "mi", "mı", "mu", "mü", "ise",
+    "için", "gibi", "ama", "her", "en", "çok", "var", "yok", "ben", "sen", "biz",
+];
+
+pub fn durak_mi(sade: &str) -> bool {
+    DURAK.contains(&sade)
+}
+
+/// Kökün başına bakar; başka anlama gelen benzer sözler dışarıda tutulur.
+pub fn etki(sade: &str) -> Option<Etki> {
+    const KOKLER: [(Etki, &[&str]); 7] = [
+        (Etki::Ates, &["ateş", "alev", "yangın", "yaktı", "yakar", "yanar", "yanıyo", "kıvılcım", "cehennem", "güneş"]),
+        (Etki::Patlama, &["patla", "bomba", "mermi", "kurşun", "yumruk", "silah", "şimşek", "gümbür"]),
+        (Etki::Dusus, &["düştü", "düşer", "düşü", "yağmur", "yıkı", "yıksı", "yıktı", "yere", "uçurum", "çök"]),
+        (Etki::Donus, &["dön", "dünya", "çevir", "rüzgar", "fırtına"]),
+        (Etki::Kirilma, &["kır", "parça", "bölün", "böler", "kes", "çatla", "cam"]),
+        (Etki::Karanlik, &["karanlık", "gece", "ölüm", "ölmek", "öldü", "ecel", "mezar", "gölge", "kara"]),
+        (Etki::Kalp, &["kalp", "kalbi", "aşk", "sevgi", "sevda", "yürek", "yüreği", "canım"]),
+    ];
+    const HARIC: &[&str] = &[
+        "düşün", "düşman", "kırk", "kırmızı", "cami", "alevi", "karak", "keski", "camg", "kesin", "kısa", "karar", "karad",
+        "karış", "dönem",
+    ];
+    if HARIC.iter().any(|h| sade.starts_with(h)) {
+        return None;
+    }
+    KOKLER.iter().find(|(_, k)| k.iter().any(|k| sade.starts_with(k))).map(|(e, _)| *e)
+}
+
+#[cfg(test)]
+mod testler {
+    use super::*;
+
+    #[test]
+    fn anlamlar() {
+        assert_eq!(etki("ateşiniz"), Some(Etki::Ates));
+        assert_eq!(etki("dönmek"), Some(Etki::Donus));
+        assert_eq!(etki("düşmanım"), None);
+        assert_eq!(etki("kırmızı"), None);
+        for s in ["vatan", "alevi", "alevilik", "cami", "karakter"] {
+            assert_eq!(etki(s), None, "{s}");
+        }
+    }
+
+    #[test]
+    fn rastgelelik_yinelenir() {
+        let (mut a, mut b) = (Rast::yeni(4), Rast::yeni(4));
+        assert!((0..50).all(|_| a.oran() == b.oran()));
+        assert_eq!((as_(0.0).abs() < 1e-5, as_(1.0)), (true, 1.0));
+        assert_eq!((cik(1.0), yumusak(1.0), gir(1.0)), (1.0, 1.0, 1.0));
+    }
+}

@@ -1,0 +1,50 @@
+<div align="center">
+
+<img src="simge/io.tellal.Tellal.svg" width="112" alt="Tellal icon">
+
+# Tellal
+
+**Turns a song and its lyrics into a 3D lyric video.**
+
+Drop the song, paste the lyrics, press *Make the video*. Written in Rust with GTK4 and wgpu.
+
+English | [Türkçe](README.tr.md)
+
+</div>
+
+## What it does
+
+- **Finds the timing by itself.** It separates the voice from the music, looks for the moment each word is sung, and checks the result with a second model. Everything runs on your computer.
+- **3D scenes.** Words fly in huge and recede, collide, fall, circle on a ring and rush through a tunnel. Letters scatter with real physics and whole scenes shatter like glass.
+- **Effects that follow the lyrics.** Words for fire throw sparks, words for bombs shake the screen, words for turning roll the camera (Turkish lyrics).
+- **Recognizes the chorus.** The same chorus returns with the same scene, a little stronger each time.
+- **Landscape or portrait, 4K or 1080p**, at 60 frames per second.
+- **Shuffle:** remakes the same song with other scenes and colors.
+
+Videos are saved in `Tellal` inside your videos folder.
+
+## Requirements
+
+| | |
+|---|---|
+| Libraries | GTK 4.14 or newer, libadwaita 1.5 or newer |
+| Tools | `ffmpeg` |
+| Graphics | Vulkan. Videos are encoded on NVIDIA cards, on the processor otherwise |
+| Memory | About 5 GB free while the voice is separated |
+| Build tools | Rust 1.95 or newer, a C compiler |
+
+Listening models are downloaded for the first video. The alignment model is for Turkish.
+
+If `~/.local/share/tellal/araclar/whisper-cli` and a Whisper model exist, the timing is also checked with them; otherwise that step is skipped.
+
+## Install
+
+```bash
+./kur.sh
+```
+
+Run `./kaldir.sh` to remove it. Your videos are kept.
+
+## License
+
+MIT. The fonts (Bebas Neue, Anton) are under the SIL Open Font License; see `yazi/`.

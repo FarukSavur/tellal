@@ -1,0 +1,243 @@
+//! Yazı tiplerinden gövdeli 3B harf ağları.
+
+use super::kare::{Bicimli, YaziTipi};
+use bytemuck::{Pod, Zeroable};
+use lyon_tessellation::geometry_builder::{BuffersBuilder, VertexBuffers};
+use lyon_tessellation::math::{Point, point};
+use lyon_tessellation::path::{Path, PathEvent, iterator::PathIterator};
+use lyon_tessellation::{
+    FillOptions, FillTessellator, FillVertex, LineJoin, StrokeOptions, StrokeTessellator,
+    StrokeVertex,
+};
+use rustybuzz::{Face, UnicodeBuffer, ttf_parser};
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq)]
+pub struct Kose {
+    pub yer: [f32; 3],
+    pub yon: [f32; 3],
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Ag {
+    pub koseler: Vec<Kose>,
+    pub sira: Vec<u32>,
+}
+
+/// Dizilmiş bir harf. Ölçüler büyük harf boyuna göredir (boy = 1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dizili {
+    pub harf: char,
+    /// Harf kutusunun orta noktası; satır tabanı y = 0.
+    pub x: f32,
+    pub y: f32,
+    pub en: f32,
+    pub boy: f32,
+}
+
+struct Tip {
+    yuz: Face<'static>,
+    /// Yazı birimini büyük harf boyuna çevirir.
+    olcek: f32,
+}
+
+fn tip(y: YaziTipi) -> &'static Tip {
+    static BEBAS: OnceLock<Tip> = OnceLock::new();
+    static ANTON: OnceLock<Tip> = OnceLock::new();
+    let kur = |veri: &'static [u8]| {
+        let yuz = Face::from_slice(veri, 0).expect("gömülü yazı tipi bozuk");
+        let boy = yuz
+            .glyph_index('H')
+            .and_then(|h| yuz.glyph_bounding_box(h))
+            .map_or(700, |k| k.y_max);
+        Tip { olcek: 1.0 / boy as f32, yuz }
+    };
+    match y {
+        YaziTipi::Bebas => {
+            BEBAS.get_or_init(|| kur(include_bytes!("../../yazi/BebasNeue-Regular.ttf")))
+        }
+        YaziTipi::Anton => {
+            ANTON.get_or_init(|| kur(include_bytes!("../../yazi/Anton-Regular.ttf")))
+        }
+    }
+}
+
+/// Yazıyı dizer; toplam eni de döner. Yazı tipinde olmayan harf atlanır.
+pub fn diz(metin: &str, y: YaziTipi) -> (Vec<Dizili>, f32) {
+    let t = tip(y);
+    let mut tampon = UnicodeBuffer::new();
+    tampon.push_str(metin);
+    let c = rustybuzz::shape(&t.yuz, &[], tampon);
+    let mut x = 0.0;
+    let mut harfler = Vec::new();
+    for (b, p) in c.glyph_infos().iter().zip(c.glyph_positions()) {
+        let harf = metin[b.cluster as usize..].chars().next().unwrap_or(' ');
+        let kutu = t.yuz.glyph_bounding_box(ttf_parser::GlyphId(b.glyph_id as u16));
+        if let (Some(k), true) = (kutu, b.glyph_id != 0) {
+            harfler.push(Dizili {
+                harf,
+                x: x + (k.x_min + k.x_max) as f32 / 2.0 * t.olcek,
+                y: (k.y_min + k.y_max) as f32 / 2.0 * t.olcek,
+                en: (k.x_max - k.x_min) as f32 * t.olcek,
+                boy: (k.y_max - k.y_min) as f32 * t.olcek,
+            });
+        }
+        if b.glyph_id != 0 {
+            x += p.x_advance as f32 * t.olcek;
+        }
+    }
+    (harfler, x)
+}
+
+struct Cizici {
+    yol: lyon_tessellation::path::path::Builder,
+    olcek: f32,
+    kay: (f32, f32),
+    acik: bool,
+}
+
+impl Cizici {
+    fn n(&self, x: f32, y: f32) -> Point {
+        point(x * self.olcek - self.kay.0, y * self.olcek - self.kay.1)
+    }
+}
+
+impl ttf_parser::OutlineBuilder for Cizici {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.close();
+        self.yol.begin(self.n(x, y));
+        self.acik = true;
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.yol.line_to(self.n(x, y));
+    }
+    fn quad_to(&mut self, a: f32, b: f32, x: f32, y: f32) {
+        self.yol.quadratic_bezier_to(self.n(a, b), self.n(x, y));
+    }
+    fn curve_to(&mut self, a: f32, b: f32, c: f32, d: f32, x: f32, y: f32) {
+        self.yol.cubic_bezier_to(self.n(a, b), self.n(c, d), self.n(x, y));
+    }
+    fn close(&mut self) {
+        if std::mem::take(&mut self.acik) {
+            self.yol.end(true);
+        }
+    }
+}
+
+const DUZLUK: f32 = 0.002;
+
+/// Harfin orta noktası sıfırda, derinliği -0,5 ile 0,5 arasında.
+pub fn ag(b: Bicimli) -> Ag {
+    let t = tip(b.yazi);
+    let Some(no) = t.yuz.glyph_index(b.harf) else { return Ag::default() };
+    let Some(k) = t.yuz.glyph_bounding_box(no) else { return Ag::default() };
+    let mut c = Cizici {
+        yol: Path::builder(),
+        olcek: t.olcek,
+        kay: (
+            (k.x_min + k.x_max) as f32 / 2.0 * t.olcek,
+            (k.y_min + k.y_max) as f32 / 2.0 * t.olcek,
+        ),
+        acik: false,
+    };
+    t.yuz.outline_glyph(no, &mut c);
+    ttf_parser::OutlineBuilder::close(&mut c);
+    let yol = c.yol.build();
+
+    let mut yuzey: VertexBuffers<[f32; 2], u32> = VertexBuffers::new();
+    if b.cizgi {
+        let _ = StrokeTessellator::new().tessellate_path(
+            &yol,
+            &StrokeOptions::tolerance(DUZLUK).with_line_width(0.035).with_line_join(LineJoin::Round),
+            &mut BuffersBuilder::new(&mut yuzey, |v: StrokeVertex| v.position().to_array()),
+        );
+    } else {
+        let _ = FillTessellator::new().tessellate_path(
+            &yol,
+            &FillOptions::non_zero().with_tolerance(DUZLUK),
+            &mut BuffersBuilder::new(&mut yuzey, |v: FillVertex| v.position().to_array()),
+        );
+    }
+    let mut a = Ag::default();
+    for (z, yon) in [(0.5, 1.0), (-0.5, -1.0)] {
+        let ilk = a.koseler.len() as u32;
+        a.koseler.extend(
+            yuzey.vertices.iter().map(|p| Kose { yer: [p[0], p[1], z], yon: [0.0, 0.0, yon] }),
+        );
+        a.sira.extend(yuzey.indices.iter().map(|i| i + ilk));
+    }
+    if !b.cizgi {
+        for olay in yol.iter().flattened(DUZLUK) {
+            let (p, q) = match olay {
+                PathEvent::Line { from, to } => (from, to),
+                PathEvent::End { last, first, .. } => (last, first),
+                _ => continue,
+            };
+            let d = q - p;
+            if d.length() < 1e-6 {
+                continue;
+            }
+            // Yön iki yüzlü ışıklandırılır; işareti gölgelendirici seçer.
+            let yon = [d.y / d.length(), -d.x / d.length(), 0.0];
+            let ilk = a.koseler.len() as u32;
+            for (n, z) in [(p, 0.5), (q, 0.5), (q, -0.5), (p, -0.5)] {
+                a.koseler.push(Kose { yer: [n.x, n.y, z], yon });
+            }
+            a.sira.extend([0, 1, 2, 0, 2, 3].map(|i| i + ilk));
+        }
+    }
+    a
+}
+
+/// Birden çok harfin tek tamponda toplanmış ağları.
+#[derive(Default)]
+pub struct Agac {
+    pub ag: Ag,
+    pub yerler: BTreeMap<Bicimli, std::ops::Range<u32>>,
+}
+
+impl Agac {
+    /// Yeni harf eklenirse `true`.
+    pub fn ekle(&mut self, b: Bicimli) -> bool {
+        if self.yerler.contains_key(&b) {
+            return false;
+        }
+        let y = ag(b);
+        let (kose, sira) = (self.ag.koseler.len() as u32, self.ag.sira.len() as u32);
+        self.ag.koseler.extend(y.koseler);
+        self.ag.sira.extend(y.sira.iter().map(|i| i + kose));
+        self.yerler.insert(b, sira..self.ag.sira.len() as u32);
+        true
+    }
+}
+
+#[cfg(test)]
+mod testler {
+    use super::*;
+
+    #[test]
+    fn turkce_harfler_dizilir() {
+        for y in [YaziTipi::Bebas, YaziTipi::Anton] {
+            let (h, en) = diz("İĞŞÇÖÜI'?!", y);
+            assert_eq!(h.iter().map(|h| h.harf).collect::<String>(), "İĞŞÇÖÜI'?!");
+            assert!(en > 2.0 && h.windows(2).all(|w| w[0].x < w[1].x));
+            assert!((diz("H", y).0[0].boy - 1.0).abs() < 0.01);
+            assert!(diz("漢", y).0.is_empty());
+        }
+    }
+
+    #[test]
+    fn govde_kapali() {
+        for harf in "OİĞ".chars() {
+            let b = Bicimli { harf, yazi: YaziTipi::Bebas, cizgi: false };
+            let a = ag(b);
+            // Ön yüz alanı arka yüz alanına eşit, yan yüzler ikisini birleştirir.
+            assert!(a.sira.len() > 30 && a.sira.iter().all(|i| (*i as usize) < a.koseler.len()));
+            let yan = a.koseler.iter().filter(|k| k.yon[2] == 0.0).count();
+            assert!(yan > 0 && yan % 4 == 0);
+            assert!(!ag(Bicimli { cizgi: true, ..b }).sira.is_empty());
+        }
+    }
+}

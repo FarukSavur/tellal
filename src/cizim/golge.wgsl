@@ -1,0 +1,166 @@
+struct Genel {
+    vp: mat4x4f,
+    ters: mat4x4f,
+    isik_vp: mat4x4f,
+    goz: vec4f,
+    isik: vec4f,     // yön, -
+    renk: vec4f,     // duvar, geçiş
+    onceki: vec4f,   // önceki duvar, desen
+    ek: vec4f,       // faz, duvar z, en/boy, an
+    efekt: vec4f,    // parlama, renk kayması, karartma, -
+}
+@group(0) @binding(0) var<uniform> g: Genel;
+@group(0) @binding(1) var golge_t: texture_depth_2d;
+@group(0) @binding(2) var golge_s: sampler_comparison;
+
+fn golge(p: vec3f) -> f32 {
+    let q = g.isik_vp * vec4f(p, 1.0);
+    let uv = q.xy * vec2f(0.5, -0.5) + 0.5;
+    var t = 0.0;
+    for (var i = -2; i <= 2; i++) {
+        for (var j = -2; j <= 2; j++) {
+            let k = vec2f(f32(i), f32(j)) * 1.3 / 2048.0;
+            t += textureSampleCompareLevel(golge_t, golge_s, uv + k, q.z - 0.0025);
+        }
+    }
+    let ic = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+    return mix(1.0, t / 25.0, ic);
+}
+
+fn rast(p: vec2f) -> f32 {
+    var q = fract(vec3f(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+fn gurultu(p: vec2f) -> f32 {
+    let i = floor(p);
+    let f = smoothstep(vec2f(0.0), vec2f(1.0), fract(p));
+    return mix(
+        mix(rast(i), rast(i + vec2f(1.0, 0.0)), f.x),
+        mix(rast(i + vec2f(0.0, 1.0)), rast(i + vec2f(1.0, 1.0)), f.x), f.y);
+}
+
+// ---- harfler
+struct HarfG {
+    @location(0) yer: vec3f,
+    @location(1) yon: vec3f,
+    @location(2) a: vec4f,
+    @location(3) b: vec4f,
+    @location(4) c: vec4f,
+    @location(5) d: vec4f,
+    @location(6) renk: vec4f,
+    @location(7) ek: vec4f,
+}
+struct HarfC {
+    @builtin(position) konum: vec4f,
+    @location(0) dunya: vec3f,
+    @location(1) yon: vec3f,
+    @location(2) renk: vec4f,
+    @location(3) bulanik: f32,
+    @location(4) on: f32,
+}
+@vertex fn harf_k(v: HarfG) -> HarfC {
+    let m = mat4x4f(v.a, v.b, v.c, v.d);
+    let p = m * vec4f(v.yer, 1.0);
+    var c: HarfC;
+    c.konum = g.vp * p;
+    c.dunya = p.xyz;
+    // Ölçek eksenlere göre farklı olabilir: yön ters ölçekle taşınır.
+    let o = vec3f(dot(v.a.xyz, v.a.xyz), dot(v.b.xyz, v.b.xyz), dot(v.c.xyz, v.c.xyz));
+    c.yon = (m * vec4f(v.yon / max(o, vec3f(1e-8)), 0.0)).xyz;
+    c.renk = v.renk;
+    c.bulanik = v.ek.x;
+    c.on = abs(v.yon.z);
+    return c;
+}
+@fragment fn harf_p(c: HarfC) -> @location(0) vec4f {
+    var n = normalize(c.yon);
+    let bakis = normalize(g.goz.xyz - c.dunya);
+    n = select(-n, n, dot(n, bakis) >= 0.0);
+    let l = normalize(g.isik.xyz);
+    let s = golge(c.dunya + n * 0.03);
+    let yay = max(dot(n, l), 0.0) * mix(0.35, 1.0, s);
+    // Ön yüz palet rengini korur, yanlar gövdeyi gösterir.
+    let on = 0.62 + 0.5 * yay;
+    let yan = 0.10 + 0.55 * yay;
+    let h = normalize(l + bakis);
+    let parlak = pow(max(dot(n, h), 0.0), 60.0) * s * 0.35;
+    let kenar = pow(1.0 - max(dot(n, bakis), 0.0), 3.0) * 0.18;
+    let isik = max(c.renk.a, 0.0);
+    let r = c.renk.rgb * (mix(yan, on, c.on) + isik) + vec3f(parlak + kenar * (1.0 - c.on));
+    return vec4f(r, c.bulanik);
+}
+@vertex fn golge_k(v: HarfG) -> @builtin(position) vec4f {
+    return g.isik_vp * mat4x4f(v.a, v.b, v.c, v.d) * vec4f(v.yer, 1.0);
+}
+
+// ---- duvar
+struct Tam {
+    @builtin(position) konum: vec4f,
+    @location(0) uv: vec2f,
+}
+@vertex fn tam_k(@builtin(vertex_index) i: u32) -> Tam {
+    let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+    var c: Tam;
+    c.konum = vec4f(p * 2.0 - 1.0, 1.0, 1.0);
+    c.uv = vec2f(p.x, 1.0 - p.y);
+    return c;
+}
+@fragment fn duvar_p(c: Tam) -> @location(0) vec4f {
+    let nd = vec2f(c.uv.x, 1.0 - c.uv.y) * 2.0 - 1.0;
+    let q = g.ters * vec4f(nd, 1.0, 1.0);
+    let yon = normalize(q.xyz / q.w - g.goz.xyz);
+    let t = (g.ek.y - g.goz.z) / min(yon.z, -0.02);
+    let p = g.goz.xyz + yon * t;
+    let kirik = (gurultu(p.xy * 0.9) - 0.5) * 3.0 + (gurultu(p.xy * 4.0) - 0.5) * 0.8;
+    let sinir = g.renk.a * 24.0;
+    let yeni = select(0.0, smoothstep(0.0, 0.25, sinir - length(p.xy) - kirik), g.renk.a > 0.0);
+    var r = mix(g.onceki.rgb, g.renk.rgb, select(yeni, 1.0, g.renk.a >= 1.0));
+    let f = g.ek.x;
+    let d = u32(g.onceki.a + 0.5);
+    var m = 0.0;
+    if d == 1u {
+        m = smoothstep(0.46, 0.5, abs(fract((p.x + p.y * 0.35) / 3.2 + f * 0.12) - 0.5) * 2.0 * 0.5 + 0.23);
+    } else if d == 2u {
+        let k = abs(fract(p.xy / 1.6 + vec2f(f * 0.1, 0.0)) - 0.5);
+        m = smoothstep(0.485, 0.495, max(k.x, k.y));
+    } else if d == 3u {
+        m = smoothstep(0.35, 0.4, abs(fract(length(p.xy) / 3.0 - f * 0.25) - 0.5));
+    }
+    r *= 1.0 + m * 0.16;
+    r *= 0.93 + 0.14 * gurultu(p.xy * 1.3 + 7.0);
+    let spot = exp(-dot(p.xy, p.xy) / 190.0);
+    r *= 0.45 + 0.65 * spot;
+    r *= mix(0.42, 1.0, golge(p));
+    return vec4f(r, 0.0);
+}
+
+// ---- parçacıklar
+struct ParG {
+    @location(0) yer: vec4f,
+    @location(1) renk: vec4f,
+}
+struct ParC {
+    @builtin(position) konum: vec4f,
+    @location(0) uv: vec2f,
+    @location(1) renk: vec3f,
+}
+@vertex fn par_k(@builtin(vertex_index) i: u32, v: ParG) -> ParC {
+    var kose = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0),
+        vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
+    let k = kose[i];
+    var p = g.vp * vec4f(v.yer.xyz, 1.0);
+    let o = (g.vp * vec4f(v.yer.xyz + vec3f(0.0, v.yer.w, 0.0), 1.0)).xy / max(p.w, 0.01);
+    let boy = length(o - p.xy / max(p.w, 0.01));
+    p.x += k.x * boy * p.w / g.ek.z;
+    p.y += k.y * boy * p.w;
+    var c: ParC;
+    c.konum = p;
+    c.uv = k;
+    c.renk = v.renk.rgb;
+    return c;
+}
+@fragment fn par_p(c: ParC) -> @location(0) vec4f {
+    let a = pow(max(1.0 - length(c.uv), 0.0), 1.8);
+    return vec4f(c.renk * a, 0.0);
+}

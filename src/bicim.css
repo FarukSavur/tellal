@@ -1,0 +1,34 @@
+.tellal-birakma {
+  border: 2px dashed alpha(currentColor, 0.25);
+  border-radius: 14px;
+  padding: 22px 14px;
+}
+.tellal-birakma.dolu {
+  border-style: solid;
+  border-color: alpha(@accent_color, 0.6);
+}
+.tellal-uzerinde .tellal-birakma {
+  border-color: @accent_color;
+  background: alpha(@accent_color, 0.12);
+}
+.tellal-sozler {
+  border-radius: 12px;
+}
+.tellal-sozler textview,
+.tellal-sozler textview text {
+  background: transparent;
+}
+.tellal-ipucu {
+  opacity: 0.55;
+}
+.tellal-oran {
+  border: 2px solid currentColor;
+  border-radius: 4px;
+}
+.tellal-yuzde {
+  font-size: 54px;
+  font-weight: 800;
+}
+.tellal-video {
+  border-radius: 12px;
+}
