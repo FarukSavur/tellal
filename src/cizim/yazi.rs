@@ -61,7 +61,7 @@ fn tip(y: YaziTipi) -> &'static Tip {
         YaziTipi::Anton => {
             ANTON.get_or_init(|| kur(include_bytes!("../../yazi/Anton-Regular.ttf")))
         }
-        YaziTipi::Nesne(_) | YaziTipi::Foto(_) => unreachable!("görsel yazı tipi değildir"),
+        YaziTipi::Nesne(_) | YaziTipi::Foto(_) | YaziTipi::Levha(..) => unreachable!("görsel yazı tipi değildir"),
     }
 }
 
@@ -134,6 +134,9 @@ pub fn ag(b: Bicimli) -> Ag {
     if let YaziTipi::Nesne(no) = b.yazi {
         return super::nesne::ag(no, b.harf);
     }
+    if let YaziTipi::Levha(en, boy) = b.yazi {
+        return levha(en as f32 / 10.0, boy as f32 / 10.0, b.harf);
+    }
     // Fotoğrafların ağı motora önceden verilir.
     if let YaziTipi::Foto(_) = b.yazi {
         return Ag::default();
@@ -153,6 +156,45 @@ pub fn ag(b: Bicimli) -> Ag {
     t.yuz.outline_glyph(no, &mut c);
     ttf_parser::OutlineBuilder::close(&mut c);
     govde(&c.yol.build(), b.cizgi)
+}
+
+fn levha(en: f32, boy: f32, kuyruk: char) -> Ag {
+    let (x, y) = (en / 2.0, boy / 2.0);
+    let r = 0.45f32.min(x * 0.98).min(y * 0.98);
+    let mut p = Path::builder();
+    p.begin(point(-x + r, -y));
+    for (kose, son, sonraki) in [
+        ((x, -y), (x, -y + r), (x, y - r)),
+        ((x, y), (x - r, y), (-x + r, y)),
+        ((-x, y), (-x, y - r), (-x, -y + r)),
+        ((-x, -y), (-x + r, -y), (-x + r, -y)),
+    ] {
+        let once = match kose {
+            (a, b) if a > 0.0 && b < 0.0 => (x - r, -y),
+            _ => (f32::NAN, 0.0),
+        };
+        if once.0.is_finite() {
+            p.line_to(point(once.0, once.1));
+        }
+        p.quadratic_bezier_to(point(kose.0, kose.1), point(son.0, son.1));
+        p.line_to(point(sonraki.0, sonraki.1));
+    }
+    p.end(true);
+    let yan = match kuyruk {
+        's' => -1.0,
+        'g' => 1.0,
+        _ => return govde(&p.build(), false),
+    };
+    // Kuyruk, levhayla aynı yönde dolanır ki birleşik dolsun.
+    let mut k = [(yan * (x - 0.35), -y + 0.3), (yan * (x + 0.1), -y - 0.55), (yan * (x - 1.15).max(0.0), -y + 0.3)];
+    if yan > 0.0 {
+        k.reverse();
+    }
+    p.begin(point(k[0].0, k[0].1));
+    p.line_to(point(k[1].0, k[1].1));
+    p.line_to(point(k[2].0, k[2].1));
+    p.end(true);
+    govde(&p.build(), false)
 }
 
 /// Düz bir yolu kalınlaştırır: ön yüz, arka yüz ve yanlar.

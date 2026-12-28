@@ -19,6 +19,9 @@ pub enum YaziTipi {
     Nesne(u16),
     /// Motora verilen fotoğrafların sırası. `cizgi` fotoğrafı tek renge indirir.
     Foto(u16),
+    /// Köşeleri yuvarlak levha; eni ve boyu onda bir birimle. `harf` konuşma balonunun
+    /// kuyruğunu seçer: 's' solda, 'g' sağda.
+    Levha(u8, u8),
 }
 
 #[derive(Debug, Clone, PartialEq)]

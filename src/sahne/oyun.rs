@@ -62,6 +62,24 @@ pub struct Tas {
     pub renk: Vec3,
     /// Dev sahnesinde arkadaki yankı katı.
     pub yanki: usize,
+    /// Harf değil, sözün yazıldığı levhanın parçası.
+    pub levha: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanoTuru {
+    Balon,
+    Telefon,
+    Tabela,
+}
+
+/// Üstünde kelimelerin yazdığı, birlikte hareket eden levha.
+#[derive(Debug, Clone)]
+pub struct Pano {
+    pub kelimeler: std::ops::Range<usize>,
+    /// Balonun kuyruğu ya da tabelanın asıldığı nokta.
+    pub mil: Vec3,
+    pub yan: f32,
 }
 
 /// Yana devrilen ilk yarının son duruşu.
@@ -82,6 +100,8 @@ pub enum Tur {
     /// Yarıçap ve her kelimenin halkadaki açısı.
     Halka(f32, Vec<f32>),
     Dev,
+    /// Sözler konuşma balonunda, telefonda ya da tabelada.
+    Pano(PanoTuru, Vec<Pano>),
     /// Sözsüz bölüm: vuruşla oynayan çubuklar.
     Ara,
 }
@@ -220,6 +240,42 @@ impl Sahne {
                     d.don = don * d.don;
                     d.olcek *= olc;
                 }
+                Some(d)
+            }
+            Tur::Pano(tur, panolar) => {
+                let p = panolar.iter().find(|p| p.kelimeler.contains(&tas.kelime))?;
+                let g = t - (self.sozcukler[p.kelimeler.start].bas - ONCE - 0.03);
+                if g < 0.0 {
+                    return None;
+                }
+                let mut d = if tas.levha {
+                    Durus { yer: tas.yer, don: Quat::IDENTITY, olcek: 1.0, bulanik: 0.0, isik: 0.0 }
+                } else {
+                    self.girmis(tas, s, t)?
+                };
+                let don;
+                let (mut kay, mut o) = (Vec3::ZERO, 1.0);
+                match tur {
+                    PanoTuru::Balon => {
+                        o = as_(g / 0.30).max(0.01);
+                        don = Quat::from_rotation_z(p.yan * (0.25 * (1.0 - ic(g / 0.2)) + 0.012 * (g * 1.7).sin()));
+                        kay.y = 0.06 * (g * 1.3 + p.yan).sin();
+                    }
+                    PanoTuru::Telefon => {
+                        let u = 1.0 - cik(g / 0.5);
+                        kay.y = -13.0 * u;
+                        don = Quat::from_rotation_y(p.yan * (0.16 * (g * 0.9 + 1.2).sin() + u))
+                            * Quat::from_rotation_z(p.yan * 0.035);
+                    }
+                    PanoTuru::Tabela => {
+                        kay.y = 9.0 * (1.0 - cik(g / 0.35));
+                        let a = 0.20 * (-g * 0.9).exp() * (g * 3.4).cos() + 0.015 * (g * 1.6).sin();
+                        don = Quat::from_rotation_z(p.yan * a) * Quat::from_rotation_y(0.10 * (g * 1.2).sin());
+                    }
+                }
+                d.yer = p.mil + don * ((d.yer - p.mil) * o) + kay;
+                d.don = don * d.don;
+                d.olcek *= o;
                 Some(d)
             }
             Tur::Ara => self.girmis(tas, s, t),

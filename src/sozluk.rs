@@ -134,6 +134,11 @@ fn ek_mi(s: &str, kat: usize) -> bool {
     s.is_empty() || kat > 0 && EKLER.iter().any(|e| s.strip_prefix(e).is_some_and(|k| ek_mi(k, kat - 1)))
 }
 
+/// Sade söz bu köklerden birinin ekli hâli mi?
+pub fn kokten(sade: &str, kokler: &[&str]) -> bool {
+    kokler.iter().any(|k| sade.strip_prefix(k).is_some_and(|k| ek_mi(k, 4)))
+}
+
 fn satirlar() -> impl Iterator<Item = (bool, [&'static str; 4])> {
     SATIRLAR.lines().filter(|s| !s.is_empty()).map(|s| {
         let k: Vec<&str> = s.trim_start_matches('!').split('|').collect();
