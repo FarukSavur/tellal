@@ -1,8 +1,11 @@
 //! Ağır işin yürüdüğü alt süreç: Tellal kendini `--is` ile yeniden başlatır,
 //! isteği girdiden okur, ilerlemeyi satır satır yazar. Durdurmak süreci öldürmektir.
 
+use crate::anahtar::Anahtarlar;
 use crate::cizim::motor::{Cikti, Motor};
+use crate::gorseller;
 use crate::kayit::{self, Kalite};
+use crate::modeller;
 use crate::proje::{self, Adim};
 use crate::sahne::{self, Baslik, Bicim};
 use crate::surec;
@@ -25,12 +28,14 @@ pub struct Istek {
     /// Yalnız bu bölüm kaydedilir (sn); denemeler için.
     #[serde(default)]
     pub aralik: Option<(f32, f32)>,
+    #[serde(default)]
+    pub anahtarlar: Anahtarlar,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Haber {
     Ilerleme(Adim, f32),
-    Bitti { video: PathBuf, kuskulu: usize, toplam: usize },
+    Bitti { video: PathBuf, kuskulu: usize, toplam: usize, pixabay: bool, uyari: Option<String> },
     Hata(String),
 }
 
@@ -46,12 +51,16 @@ fn yap(i: &Istek) -> Result<Haber> {
     // Ekran kartı uygun değilse dakikalar süren zamanlamadan önce bildirilir.
     drop(Motor::yeni(64, 64, Cikti::Nv12)?);
     let s = proje::zamanla(&i.sarki, &i.sozler, |a, o| bildir(&Haber::Ilerleme(a, o)))?;
+    let g = gorseller::hazirla(&i.sozler, &i.anahtarlar, &modeller::onbellek().join("gorsel"), i.tohum, &|o| {
+        bildir(&Haber::Ilerleme(Adim::Gorsel, o));
+    });
     bildir(&Haber::Ilerleme(Adim::Kayit, 0.0));
-    let kurgu = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, i.bicim, i.tohum, &i.baslik);
+    let kurgu = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, i.bicim, i.tohum, &i.baslik, &g.gorseller);
     let (a, b) = i.aralik.unwrap_or((0.0, s.sure));
     let video = kayit::kaydet(
         &kayit::Istek {
             kurgu: &kurgu,
+            fotolar: &g.fotolar,
             sarki: &i.sarki,
             boyut: kayit::boyut(i.bicim, i.kalite),
             klasor: &i.klasor,
@@ -64,7 +73,7 @@ fn yap(i: &Istek) -> Result<Haber> {
         },
     )?;
     let kuskulu = s.kelimeler.iter().filter(|k| k.kuskulu).count();
-    Ok(Haber::Bitti { video, kuskulu, toplam: s.kelimeler.len() })
+    Ok(Haber::Bitti { video, kuskulu, toplam: s.kelimeler.len(), pixabay: !g.fotolar.is_empty(), uyari: g.uyari })
 }
 
 /// Alt sürecin giriş noktası.
@@ -158,7 +167,7 @@ mod testler {
 
     #[test]
     fn haber_satiri_gidip_gelir() {
-        let h = Haber::Bitti { video: "/a/b.mp4".into(), kuskulu: 3, toplam: 9 };
+        let h = Haber::Bitti { video: "/a/b.mp4".into(), kuskulu: 3, toplam: 9, pixabay: true, uyari: None };
         assert_eq!(serde_json::from_str::<Haber>(&serde_json::to_string(&h).unwrap()).unwrap(), h);
         let h = Haber::Ilerleme(Adim::Kayit, 0.5);
         assert_eq!(serde_json::from_str::<Haber>(&serde_json::to_string(&h).unwrap()).unwrap(), h);
@@ -174,6 +183,7 @@ mod testler {
             tohum: 1,
             klasor: klasor.into(),
             aralik: None,
+            anahtarlar: Default::default(),
         }
     }
 

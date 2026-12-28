@@ -1,7 +1,8 @@
 //! Kare tarifini ekran kartında çizer ve sonucu belleğe alır.
 
 use super::cam;
-use super::kare::{Bicimli, Kare};
+use super::foto::{self, Foto};
+use super::kare::{Bicimli, Kare, YaziTipi};
 use super::yazi::{Agac, Kose};
 use anyhow::{Context, Result, anyhow};
 use bytemuck::{Pod, Zeroable};
@@ -27,6 +28,8 @@ struct Genel {
     onceki: [f32; 4],
     ek: [f32; 4],
     efekt: [f32; 4],
+    akis: [[f32; 4]; 4],
+    siren: [f32; 4],
 }
 
 #[repr(C)]
@@ -82,6 +85,7 @@ pub struct Motor {
     cam: Buffer,
     genel: Buffer,
     golge_bg: BindGroup,
+    ana_l: BindGroupLayout,
     ana_bg: BindGroup,
     golge_v: TextureView,
     cok: TextureView,
@@ -122,6 +126,57 @@ fn tampon(d: &Device, boy: u64, u: BufferUsages) -> Buffer {
         size: boy.max(16),
         usage: u,
         mapped_at_creation: false,
+    })
+}
+
+/// Fotoğraf katmanları; fotoğraf yokken tek boş katman durur.
+fn foto_dokusu(d: &Device, adet: u32) -> Texture {
+    d.create_texture(&TextureDescriptor {
+        label: None,
+        size: Extent3d { width: foto::KENAR, height: foto::KENAR, depth_or_array_layers: adet },
+        mip_level_count: foto::KENAR.ilog2() + 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
+        format: TextureFormat::Rgba8UnormSrgb,
+        usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    })
+}
+
+fn ana_bagla(d: &Device, l: &BindGroupLayout, genel: &Buffer, golge: &TextureView, foto: &Texture) -> BindGroup {
+    let kiyas = d.create_sampler(&SamplerDescriptor {
+        mag_filter: FilterMode::Linear,
+        min_filter: FilterMode::Linear,
+        compare: Some(CompareFunction::LessEqual),
+        ..Default::default()
+    });
+    let yumusak = d.create_sampler(&SamplerDescriptor {
+        mag_filter: FilterMode::Linear,
+        min_filter: FilterMode::Linear,
+        mipmap_filter: MipmapFilterMode::Linear,
+        anisotropy_clamp: 8,
+        ..Default::default()
+    });
+    let foto = foto.create_view(&TextureViewDescriptor {
+        dimension: Some(TextureViewDimension::D2Array),
+        ..Default::default()
+    });
+    let e = |binding, resource| BindGroupEntry { binding, resource };
+    d.create_bind_group(&BindGroupDescriptor {
+        label: None,
+        layout: l,
+        entries: &[
+            e(0, BindingResource::Buffer(BufferBinding {
+                buffer: genel,
+                offset: 0,
+                size: std::num::NonZeroU64::new(size_of::<Genel>() as u64),
+            })),
+            e(1, BindingResource::TextureView(golge)),
+            e(2, BindingResource::Sampler(&kiyas)),
+            e(3, BindingResource::TextureView(&foto)),
+            e(4, BindingResource::Sampler(&yumusak)),
+        ],
     })
 }
 
@@ -191,6 +246,15 @@ impl Motor {
             genel_g,
             doku_g(1, TextureSampleType::Depth),
             ornekle_g(2, SamplerBindingType::Comparison),
+            BindGroupLayoutEntry {
+                ty: BindingType::Texture {
+                    sample_type: suzgec,
+                    view_dimension: TextureViewDimension::D2Array,
+                    multisampled: false,
+                },
+                ..doku_g(3, suzgec)
+            },
+            ornekle_g(4, SamplerBindingType::Filtering),
         ]);
         let son_l = duzen(&[
             doku_g(0, suzgec),
@@ -425,25 +489,12 @@ impl Motor {
             min_filter: FilterMode::Linear,
             ..Default::default()
         });
-        let kiyas = d.create_sampler(&SamplerDescriptor {
-            mag_filter: FilterMode::Linear,
-            min_filter: FilterMode::Linear,
-            compare: Some(CompareFunction::LessEqual),
-            ..Default::default()
-        });
         let bag = |layout, entries: &[BindGroupEntry]| {
             d.create_bind_group(&BindGroupDescriptor { label: None, layout, entries })
         };
         let gorunum = |binding, t| BindGroupEntry { binding, resource: BindingResource::TextureView(t) };
         let golge_bg = bag(&golge_l, &[genel_b(0)]);
-        let ana_bg = bag(
-            &ana_l,
-            &[
-                genel_b(0),
-                gorunum(1, &golge_v),
-                BindGroupEntry { binding: 2, resource: BindingResource::Sampler(&kiyas) },
-            ],
-        );
+        let ana_bg = ana_bagla(d, &ana_l, &genel, &golge_v, &foto_dokusu(d, 1));
         let uclu = |a, b, c| {
             bag(
                 &son_l,
@@ -506,6 +557,7 @@ impl Motor {
             hat,
             genel,
             golge_bg,
+            ana_l,
             ana_bg,
             golge_v,
             cok,
@@ -524,6 +576,41 @@ impl Motor {
             yuv,
             bos,
         })
+    }
+
+    /// Karelerdeki `YaziTipi::Foto` sıraları bu listeyi gösterir. Çizimden önce bir kez verilir.
+    pub fn fotolar(&mut self, f: &[Foto]) {
+        if f.is_empty() {
+            return;
+        }
+        let t = foto_dokusu(&self.aygit, f.len() as u32);
+        for (i, f) in f.iter().enumerate() {
+            for (kat, veri) in f.katlar.iter().enumerate() {
+                let boy = foto::KENAR >> kat;
+                self.kuyruk.write_texture(
+                    TexelCopyTextureInfo {
+                        texture: &t,
+                        mip_level: kat as u32,
+                        origin: Origin3d { x: 0, y: 0, z: i as u32 },
+                        aspect: TextureAspect::All,
+                    },
+                    veri,
+                    TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(boy * 4), rows_per_image: None },
+                    Extent3d { width: boy, height: boy, depth_or_array_layers: 1 },
+                );
+            }
+            for cizgi in [false, true] {
+                self.agac.koy(Bicimli { harf: '1', yazi: YaziTipi::Foto(i as u16), cizgi }, f.ag.clone());
+            }
+        }
+        self.aglari_yukle();
+        self.ana_bg = ana_bagla(&self.aygit, &self.ana_l, &self.genel, &self.golge_v, &t);
+    }
+
+    fn aglari_yukle(&mut self) {
+        let ag = &self.agac.ag;
+        self.kose = self.yukle(bytemuck::cast_slice(&ag.koseler), BufferUsages::VERTEX);
+        self.sira = self.yukle(bytemuck::cast_slice(&ag.sira), BufferUsages::INDEX);
     }
 
     fn genel(&self, k: &Kare) -> Genel {
@@ -548,6 +635,8 @@ impl Motor {
             onceki: d.onceki.extend(d.desen as f32).into(),
             ek: [d.faz, d.z, en, k.an.fract()],
             efekt: [k.efekt.parlama, k.efekt.renk_kayma, k.efekt.karartma, 0.0],
+            akis: [d.akis[0], d.akis[1], d.onceki_akis[0], d.onceki_akis[1]].map(|r| r.extend(0.0).into()),
+            siren: [k.efekt.siren[0], k.efekt.siren[1], 0.0, 0.0],
         }
     }
 
@@ -565,9 +654,7 @@ impl Motor {
             buyudu |= self.agac.ekle(h.ag);
         }
         if buyudu {
-            let ag = &self.agac.ag;
-            self.kose = self.yukle(bytemuck::cast_slice(&ag.koseler), BufferUsages::VERTEX);
-            self.sira = self.yukle(bytemuck::cast_slice(&ag.sira), BufferUsages::INDEX);
+            self.aglari_yukle();
         }
         let mut ornekler: Vec<Ornek> = Vec::new();
         let mut parcaciklar: Vec<[[f32; 4]; 2]> = Vec::new();
@@ -589,7 +676,10 @@ impl Motor {
                 kume.entry(h.ag).or_default().push(Ornek {
                     yer: h.yer,
                     renk: h.renk.extend(h.isik).into(),
-                    ek: [h.bulanik, 0.0, 0.0, 0.0],
+                    ek: match h.ag.yazi {
+                        YaziTipi::Foto(no) => [h.bulanik, f32::from(no) + 1.0, f32::from(u8::from(h.ag.cizgi)), 0.0],
+                        _ => [h.bulanik, 0.0, 0.0, 0.0],
+                    },
                 });
             }
             let harfler = kume
@@ -802,6 +892,8 @@ mod testler {
             duvar: Duvar {
                 renk: Vec3::new(0.02, 0.2, 0.3),
                 onceki: Vec3::ZERO,
+                akis: [Vec3::new(0.02, 0.2, 0.3); 2],
+                onceki_akis: [Vec3::ZERO; 2],
                 gecis: 1.0,
                 desen: 0,
                 faz: 0.0,

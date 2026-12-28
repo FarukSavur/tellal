@@ -33,6 +33,7 @@ pub enum Adim {
     Ayirma,
     Hizalama,
     Saglama,
+    Gorsel,
     Kayit,
 }
 

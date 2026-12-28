@@ -61,6 +61,7 @@ fn tip(y: YaziTipi) -> &'static Tip {
         YaziTipi::Anton => {
             ANTON.get_or_init(|| kur(include_bytes!("../../yazi/Anton-Regular.ttf")))
         }
+        YaziTipi::Nesne(_) | YaziTipi::Foto(_) => unreachable!("görsel yazı tipi değildir"),
     }
 }
 
@@ -130,6 +131,13 @@ const DUZLUK: f32 = 0.002;
 
 /// Harfin orta noktası sıfırda, derinliği -0,5 ile 0,5 arasında.
 pub fn ag(b: Bicimli) -> Ag {
+    if let YaziTipi::Nesne(no) = b.yazi {
+        return super::nesne::ag(no, b.harf);
+    }
+    // Fotoğrafların ağı motora önceden verilir.
+    if let YaziTipi::Foto(_) = b.yazi {
+        return Ag::default();
+    }
     let t = tip(b.yazi);
     let Some(no) = t.yuz.glyph_index(b.harf) else { return Ag::default() };
     let Some(k) = t.yuz.glyph_bounding_box(no) else { return Ag::default() };
@@ -144,18 +152,21 @@ pub fn ag(b: Bicimli) -> Ag {
     };
     t.yuz.outline_glyph(no, &mut c);
     ttf_parser::OutlineBuilder::close(&mut c);
-    let yol = c.yol.build();
+    govde(&c.yol.build(), b.cizgi)
+}
 
+/// Düz bir yolu kalınlaştırır: ön yüz, arka yüz ve yanlar.
+pub(super) fn govde(yol: &Path, cizgi: bool) -> Ag {
     let mut yuzey: VertexBuffers<[f32; 2], u32> = VertexBuffers::new();
-    if b.cizgi {
+    if cizgi {
         let _ = StrokeTessellator::new().tessellate_path(
-            &yol,
+            yol,
             &StrokeOptions::tolerance(DUZLUK).with_line_width(0.035).with_line_join(LineJoin::Round),
             &mut BuffersBuilder::new(&mut yuzey, |v: StrokeVertex| v.position().to_array()),
         );
     } else {
         let _ = FillTessellator::new().tessellate_path(
-            &yol,
+            yol,
             &FillOptions::non_zero().with_tolerance(DUZLUK),
             &mut BuffersBuilder::new(&mut yuzey, |v: FillVertex| v.position().to_array()),
         );
@@ -168,7 +179,7 @@ pub fn ag(b: Bicimli) -> Ag {
         );
         a.sira.extend(yuzey.indices.iter().map(|i| i + ilk));
     }
-    if !b.cizgi {
+    if !cizgi {
         for olay in yol.iter().flattened(DUZLUK) {
             let (p, q) = match olay {
                 PathEvent::Line { from, to } => (from, to),
@@ -204,12 +215,15 @@ impl Agac {
         if self.yerler.contains_key(&b) {
             return false;
         }
-        let y = ag(b);
+        self.koy(b, ag(b));
+        true
+    }
+
+    pub fn koy(&mut self, b: Bicimli, y: Ag) {
         let (kose, sira) = (self.ag.koseler.len() as u32, self.ag.sira.len() as u32);
         self.ag.koseler.extend(y.koseler);
         self.ag.sira.extend(y.sira.iter().map(|i| i + kose));
         self.yerler.insert(b, sira..self.ag.sira.len() as u32);
-        true
     }
 }
 

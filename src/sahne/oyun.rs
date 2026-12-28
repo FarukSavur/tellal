@@ -1,7 +1,8 @@
 //! Tek sahne: harflerin yeri, girişi, bekleyişi, dağılması.
 
 use super::fizik::{Cikis, Cisim, Iz};
-use super::{arac::*, fizik, matris};
+use super::gorsel::Nesne;
+use super::{Bicim, arac::*, fizik, matris};
 use crate::cizim::kare::{Bicimli, HarfCiz};
 use glam::{Quat, Vec2, Vec3};
 use std::f32::consts::{PI, TAU};
@@ -13,6 +14,8 @@ const GIRIS: f32 = 0.22;
 pub const CARPMA_X: f32 = 22.0;
 pub const CARPMA_SURE: f32 = 0.2;
 const TUNEL_SURE: f32 = 0.28;
+/// Dağılan parçalar arasında nesnenin sırası.
+const NESNE: usize = usize::MAX;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Giris {
@@ -93,6 +96,11 @@ pub struct Sahne {
     /// Ara sahnesinde çubuk sayısı ve alanı.
     pub cubuk: Option<(usize, Vec2, Vec3)>,
     pub palet: usize,
+    pub nesne: Option<Nesne>,
+    /// Nesneye yer açmak için sözlerin kayması.
+    pub kay: Vec3,
+    /// Zeminde renkler akar.
+    pub akar: bool,
     pub cikis: Cikis,
     pub(super) dagilma: (Vec<usize>, Iz),
     pub guc: f32,
@@ -119,6 +127,13 @@ impl Sahne {
 
     /// Harfin `t` anındaki duruşu; görünmüyorsa `None`.
     pub fn durus(&self, tas: &Tas, t: f32) -> Option<Durus> {
+        let mut d = self.ortada(tas, t)?;
+        d.yer += self.kay;
+        Some(d)
+    }
+
+    /// Sözler ortadaymış gibi.
+    fn ortada(&self, tas: &Tas, t: f32) -> Option<Durus> {
         let s = &self.sozcukler[tas.kelime];
         let sonraki = self.sozcukler.get(tas.kelime + 1);
         match &self.tur {
@@ -316,7 +331,10 @@ impl Sahne {
         Some(d)
     }
 
-    pub(super) fn ciz(&self, t: f32, vurus: f32, cikti: &mut Vec<HarfCiz>) {
+    pub(super) fn ciz(&self, t: f32, vurus: f32, bicim: Bicim, cikti: &mut Vec<HarfCiz>) {
+        if let Some(n) = &self.nesne {
+            n.ciz(t, vurus, bicim, cikti);
+        }
         for tas in &self.taslar {
             let Some(d) = self.durus(tas, t) else { continue };
             let nabiz = 1.0 + 0.022 * vurus * self.guc;
@@ -366,6 +384,12 @@ impl Sahne {
             no.push(i);
             cisim.push(Cisim { yer: d.yer, don: d.don, boyut: tas.boyut * d.olcek });
         }
+        if let Some((n, d)) = self.nesne.as_ref().and_then(|n| Some((n, n.durus(self.son, 0.0)?)))
+            && d.yer.x.abs() < 12.0
+        {
+            no.push(NESNE);
+            cisim.push(Cisim { yer: d.yer, don: d.don, boyut: n.boyut * d.olcek });
+        }
         let duvar = if self.duvar_z() < -5.0 { -20.0 } else { self.duvar_z() };
         self.dagilma = (no, fizik::dagit(&cisim, self.cikis, alt, duvar, &mut r));
     }
@@ -374,6 +398,13 @@ impl Sahne {
         let g = t - self.son;
         for (k, &i) in self.dagilma.0.iter().enumerate() {
             let Some((yer, don)) = self.dagilma.1.an(k, g) else { continue };
+            if i == NESNE {
+                if let Some(n) = &self.nesne {
+                    let o = n.durus(self.son, 0.0).map_or(1.0, |d| d.olcek);
+                    n.sacik(yer, don, o, g, cikti);
+                }
+                continue;
+            }
             let tas = &self.taslar[i];
             let olcek = self.durus(tas, self.son).map_or(1.0, |d| d.olcek);
             cikti.push(HarfCiz {

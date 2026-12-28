@@ -9,26 +9,33 @@ publish = false
 
 [dependencies]
 adw = { package = "libadwaita", version = "0.9.2", features = ["v1_5"] }
+anthropic = { version = "=0.5.0", features = ["schemars"] }
 anyhow = "1"
 async-channel = "2"
 bytemuck = { version = "1.25", features = ["derive"] }
 glam = { version = "0.34", features = ["bytemuck"] }
 gtk = { package = "gtk4", version = "0.11.5", features = ["v4_14"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 libc = "0.2"
 lyon_tessellation = "1.0.23"
+oo7 = { version = "0.7", default-features = false, features = ["async-std", "native_crypto"] }
 ort = { version = "=2.0.0-rc.11", features = ["download-binaries"] }
 pollster = "1"
 rapier3d = { version = "0.36.1", features = ["enhanced-determinism"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
 rustybuzz = "0.20.1"
+schemars = "1.2.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 stem-splitter-core = { version = "=1.2.0", default-features = false }
+svgtypes = "0.16.2"
+tokio = { version = "1.55.1", features = ["rt", "time"] }
 unicode-normalization = "0.1"
 wgpu = "31.0.1"
 
 [dev-dependencies]
+anthropic = { version = "=0.5.0", features = ["test-util"] }
 tempfile = "3.27"
 
 [profile.dev.package."*"]

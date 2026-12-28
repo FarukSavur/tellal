@@ -71,18 +71,20 @@ pub struct Palet {
     pub ana: u32,
     pub vurgu: [u32; 2],
     pub desen: u32,
+    /// Akan zeminde duvara karışan renkler.
+    pub akis: [u32; 2],
 }
 
 pub const PALETLER: [Palet; 9] = [
-    Palet { duvar: 0x15171c, ana: 0xf4f1ea, vurgu: [0xf5c518, 0x18c08f], desen: 0 },
-    Palet { duvar: 0xf2eee3, ana: 0x23242a, vurgu: [0xd4122a, 0x23242a], desen: 0 },
-    Palet { duvar: 0x2fae6b, ana: 0xfdfcf5, vurgu: [0x11301f, 0xffe45c], desen: 1 },
-    Palet { duvar: 0xe0b628, ana: 0x1d1b16, vurgu: [0xffffff, 0xb3121d], desen: 0 },
-    Palet { duvar: 0x3d9cb8, ana: 0x15222a, vurgu: [0xffffff, 0xffd93b], desen: 2 },
-    Palet { duvar: 0x1c1030, ana: 0xffffff, vurgu: [0xff3d7f, 0x45d7ff], desen: 3 },
-    Palet { duvar: 0xc4202f, ana: 0xfff6e8, vurgu: [0x1a0c0e, 0xffd23e], desen: 1 },
-    Palet { duvar: 0x0f2436, ana: 0xf0f6fa, vurgu: [0x3fb2ff, 0xff5a4f], desen: 2 },
-    Palet { duvar: 0xa3b84a, ana: 0xffffff, vurgu: [0xb00f28, 0x1f2410], desen: 0 },
+    Palet { duvar: 0x15171c, ana: 0xf4f1ea, vurgu: [0xf5c518, 0x18c08f], desen: 0, akis: [0x2a1a5e, 0x0e4a4a] },
+    Palet { duvar: 0xf2eee3, ana: 0x23242a, vurgu: [0xd4122a, 0x23242a], desen: 0, akis: [0xffd9c2, 0xc9e6ea] },
+    Palet { duvar: 0x2fae6b, ana: 0xfdfcf5, vurgu: [0x11301f, 0xffe45c], desen: 1, akis: [0x1f8f8a, 0x7cc04a] },
+    Palet { duvar: 0xe0b628, ana: 0x1d1b16, vurgu: [0xffffff, 0xb3121d], desen: 0, akis: [0xf08a24, 0xe8d25a] },
+    Palet { duvar: 0x3d9cb8, ana: 0x15222a, vurgu: [0xffffff, 0xffd93b], desen: 2, akis: [0x3f6fd0, 0x4fd0b0] },
+    Palet { duvar: 0x1c1030, ana: 0xffffff, vurgu: [0xff3d7f, 0x45d7ff], desen: 3, akis: [0x5a1590, 0x10309a] },
+    Palet { duvar: 0xc4202f, ana: 0xfff6e8, vurgu: [0x1a0c0e, 0xffd23e], desen: 1, akis: [0x8a1060, 0xe0551f] },
+    Palet { duvar: 0x0f2436, ana: 0xf0f6fa, vurgu: [0x3fb2ff, 0xff5a4f], desen: 2, akis: [0x123f8c, 0x0a5a5c] },
+    Palet { duvar: 0xa3b84a, ana: 0xffffff, vurgu: [0xb00f28, 0x1f2410], desen: 0, akis: [0x5fa06a, 0xd0b03a] },
 ];
 
 /// Sözün anlamından gelen etki.

@@ -15,6 +15,10 @@ pub struct Bicimli {
 pub enum YaziTipi {
     Bebas,
     Anton,
+    /// `cizim::nesne` listesindeki siluet; `harf` kısmını seçer.
+    Nesne(u16),
+    /// Motora verilen fotoğrafların sırası. `cizgi` fotoğrafı tek renge indirir.
+    Foto(u16),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -50,6 +54,9 @@ pub struct Duvar {
     pub onceki: Vec3,
     /// Yeni rengin yayılma oranı, 0-1.
     pub gecis: f32,
+    /// Zeminde ağır ağır karışan iki renk; duvarla aynıysa zemin düzdür.
+    pub akis: [Vec3; 2],
+    pub onceki_akis: [Vec3; 2],
     /// 0 düz, 1 şerit, 2 ızgara, 3 halka.
     pub desen: u32,
     pub faz: f32,
@@ -61,6 +68,8 @@ pub struct Efekt {
     pub parlama: f32,
     pub renk_kayma: f32,
     pub karartma: f32,
+    /// Soldaki kırmızı ve sağdaki mavi siren ışığının gücü.
+    pub siren: [f32; 2],
 }
 
 /// Donmuş eski kare cam gibi kırılıp dökülür, arkasından bu kare görünür.

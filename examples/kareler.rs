@@ -12,19 +12,51 @@ fn main() -> anyhow::Result<()> {
         if a[1] == "dikey" { (Bicim::Dikey, 270, 480) } else { (Bicim::Yatay, 480, 270) };
     let kat: u32 = std::env::var("KAT").map_or(1, |k| k.parse().unwrap());
     let (en, boy) = (en * kat, boy * kat);
+    let a_tohum: u64 = a[2].parse()?;
     let baslik = Baslik { ad: "Zeytin Dalı".into(), sanatci: "Deneme".into() };
-    let k = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, b, a[2].parse()?, &baslik);
+    // GORSEL klasöründeki `.gorsel` önbelleği ve SOZ dosyası verilirse nesneler de gelir.
+    let g = match std::env::var("SOZ") {
+        Ok(y) => {
+            // SAHTE yoksa ve ANAHTAR verilmişse uygulamanın kayıtlı anahtarları kullanılır.
+            let a = if std::env::var("ANAHTAR").is_ok() {
+                gtk::glib::MainContext::default().block_on(tellal::anahtar::Anahtarlar::oku())
+            } else {
+                tellal::anahtar::Anahtarlar { pixabay: std::env::var("SAHTE").ok(), claude: None }
+            };
+            eprintln!("{a:?}");
+            let kok = std::path::PathBuf::from(std::env::var("GORSEL")?);
+            tellal::gorseller::hazirla(&std::fs::read_to_string(y)?, &a, &kok, a_tohum, &|_| ())
+        }
+        Err(_) => Default::default(),
+    };
+    eprintln!("{} görsel, {} fotoğraf, {:?}", g.gorseller.len(), g.fotolar.len(), g.uyari);
+    let k = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, b, a_tohum, &baslik, &g.gorseller);
     if a[4] == "liste" {
         for s in &k.sahneler {
             let ad = format!("{:?}", s.tur);
             let ad: String = ad.chars().take_while(|c| c.is_alphabetic()).collect();
             let soz: Vec<_> = s.sozcukler.iter().map(|w| format!("{:?}", w.giris)).collect();
-            println!("{:.2}-{:.2} {ad} p{} {:?} {}", s.bas, s.son, s.palet, s.cikis, soz.join(" "));
+            println!("{:.2}-{:.2} {ad}{} p{} {:?} {}", s.bas, s.son, if s.nesne.is_some() { "+N" } else { "" }, s.palet, s.cikis, soz.join(" "));
         }
+        return Ok(());
+    }
+    // `... tohum sarki.mp3 video klasor`: baştan sona 1080p kayıt.
+    if a[4] == "video" {
+        let i = tellal::kayit::Istek {
+            kurgu: &k,
+            fotolar: &g.fotolar,
+            sarki: a[3].as_ref(),
+            boyut: tellal::kayit::boyut(b, tellal::kayit::Kalite::K1080),
+            klasor: a[5].as_ref(),
+            ad: &a[1],
+            aralik: (0.0, s.sure),
+        };
+        println!("{}", tellal::kayit::kaydet(&i, &mut |_| true)?.display());
         return Ok(());
     }
     let (sutun, anlar) = (a[4].parse::<usize>()?, &a[5..]);
     let mut m = Motor::yeni(en, boy, Cikti::Rgba)?;
+    m.fotolar(&g.fotolar);
     let mut f = Command::new("ffmpeg")
         .args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s"])
         .arg(format!("{en}x{boy}"))

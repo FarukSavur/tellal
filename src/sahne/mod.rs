@@ -3,6 +3,7 @@
 pub mod arac;
 mod dizi;
 pub mod fizik;
+pub mod gorsel;
 mod oyun;
 pub mod yerlesim;
 
@@ -81,6 +82,8 @@ pub struct Kurgu {
     /// Kamerayı döndüren anlar.
     donusler: Vec<(f32, f32)>,
     sarsintilar: Vec<(f32, f32)>,
+    /// Siren ışığının yandığı aralıklar.
+    sirenler: Vec<(f32, f32)>,
     /// Cam gibi kırılan sahnelerin donmuş son kareleri.
     donmus: Vec<Option<Arc<Kare>>>,
     tohum: u64,
@@ -132,7 +135,7 @@ impl Kurgu {
         let vurus = sonen(&self.vuruslar, t, 9.0);
         let palet = &PALETLER[s.palet];
         let mut harfler = Vec::new();
-        s.ciz(t, vurus, &mut harfler);
+        s.ciz(t, vurus, self.bicim, &mut harfler);
         // Biten sahnelerin dağılan harfleri.
         for e in self.sahneler[..no].iter().rev() {
             if t - e.son >= fizik::SURE {
@@ -143,12 +146,18 @@ impl Kurgu {
 
         let onceki = if no > 0 { &self.sahneler[no - 1] } else { s };
         let gecis = ic((t - s.bas) / 0.55);
-        let ayni = onceki.palet == s.palet;
+        let ayni = onceki.palet == s.palet && onceki.akar == s.akar;
+        let akis = |s: &Sahne| {
+            let p = &PALETLER[s.palet];
+            if s.akar { p.akis.map(renk) } else { [renk(p.duvar); 2] }
+        };
         let duvar = Duvar {
             renk: renk(palet.duvar),
             onceki: renk(PALETLER[onceki.palet].duvar),
             gecis: if ayni { 1.0 } else { gir(gecis * 0.7 + 0.3 * gecis) },
-            desen: palet.desen,
+            akis: akis(s),
+            onceki_akis: akis(onceki),
+            desen: if s.akar { 0 } else { palet.desen },
             faz: t,
             z: onceki.duvar_z() + (s.duvar_z() - onceki.duvar_z()) * yumusak(gecis),
         };
@@ -173,10 +182,18 @@ impl Kurgu {
                 parlama: sonen(&self.parlamalar, t, 11.0),
                 renk_kayma: vurus * 0.35 + sonen(&self.sarsintilar, t, 7.0) * 1.2,
                 karartma: karartma.max(golge),
+                siren: self.siren(t),
             },
             kirik: None,
             an: t,
         }
+    }
+
+    /// Işıklar saniyede 1,2 kez yer değiştirir: gözü yormayacak kadar yavaş ve yumuşak.
+    fn siren(&self, t: f32) -> [f32; 2] {
+        let guc = self.sirenler.iter().map(|(a, b)| ic((t - a) / 0.25) * ic((b - t) / 0.5)).fold(0.0, f32::max);
+        let f = (t * std::f32::consts::TAU * 1.2).sin();
+        [f, -f].map(|f| guc * (0.08 + 0.92 * yumusak(0.5 + 0.9 * f)))
     }
 
     fn kamera(&self, s: &Sahne, t: f32, vurus: f32) -> Kamera {

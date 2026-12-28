@@ -1,11 +1,13 @@
 //! Sözleri sahnelere bölme ve her sahneyi kurma.
 
+use super::gorsel::{Gorsel, Nesne, bol};
 use super::fizik::{self, Cikis, Cisim, Iz};
 use super::oyun::{CARPMA_SURE, CARPMA_X, Devir, Giris, ONCE, Sahne, Sozcuk, Tas, Tur};
 use super::{Baslik, Bicim, Kurgu, Sacilma, arac::*, yerlesim};
 use crate::cizim::kare::{Bicimli, YaziTipi};
 use crate::proje::Zamanli;
 use crate::soz;
+use crate::yonetmen::Hareket;
 use glam::{Quat, Vec2, Vec3};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -68,6 +70,9 @@ enum Secim {
     Halka,
     Dev,
 }
+
+/// İki nesne arasında en az bu kadar süre geçer.
+const NESNE_ARASI: f32 = 2.6;
 
 struct Kurucu<'a> {
     z: &'a [Zamanli],
@@ -316,6 +321,9 @@ impl Kurucu<'_> {
             taslar,
             cubuk: None,
             palet,
+            nesne: None,
+            kay: Vec3::ZERO,
+            akar: false,
             cikis: Cikis::Yigil,
             dagilma: Default::default(),
             guc: 1.0,
@@ -361,6 +369,9 @@ impl Kurucu<'_> {
             taslar,
             cubuk: Some((adet, Vec2::new(self.alan.x * 1.1, self.bicim.yarim() * 1.7), renk(p.vurgu[1]))),
             palet,
+            nesne: None,
+            kay: Vec3::ZERO,
+            akar: false,
             cikis: Cikis::Patla,
             dagilma: Default::default(),
             guc: 1.0,
@@ -377,8 +388,9 @@ pub fn kur(
     bicim: Bicim,
     tohum: u64,
     baslik: &Baslik,
+    gorseller: &[Gorsel],
 ) -> Kurgu {
-    let k = Kurucu { z, bicim, alan: bicim.alan() };
+    let mut k = Kurucu { z, bicim, alan: bicim.alan() };
     let mut r = Rast::yeni(tohum);
     let gruplar = grupla(z);
     let anahtar = |g: &Range<usize>| -> String {
@@ -398,6 +410,8 @@ pub fn kur(
     // Sahneye geçerken cam kırılsın mı?
     let mut camli = Vec::new();
     let mut nakaratta = false;
+    let mut son_nesne = -99.0;
+    let mut sirenler = Vec::new();
 
     for (n, g) in gruplar.iter().enumerate() {
         let a = anahtar(g);
@@ -417,7 +431,11 @@ pub fn kur(
         } else {
             sec(&mut gr)
         };
-        if !k.uygun(g, secim) {
+        let siren = gorseller.iter().find(|x| x.siren && g.contains(&x.kelime));
+        let gorsel = siren
+            .or_else(|| gorseller.iter().find(|x| g.contains(&x.kelime)))
+            .filter(|x| x.kaynak.is_some() && (x.siren || z[x.kelime].bas - son_nesne > NESNE_ARASI));
+        if !k.uygun(g, secim) || gorsel.is_some() && matches!(secim, Secim::Tunel | Secim::Halka) {
             secim = Secim::Blok;
         }
         onceki = secim;
@@ -447,7 +465,22 @@ pub fn kur(
                 }
             }
         }
+        let yerler = gorsel.map(|_| bol(bicim, bicim.alan(), gr.isaret()));
+        k.alan = yerler.map_or(bicim.alan(), |y| y.0);
         let mut s = k.kur(g.clone(), secim, palet, gr.sayi());
+        k.alan = bicim.alan();
+        s.akar = Rast::yeni(tohum ^ 0xa4 ^ palet as u64).oran() < 0.55;
+        if let (Some(x), Some((_, kay, yer))) = (gorsel, yerler) {
+            son_nesne = z[x.kelime].bas;
+            s.kay = kay;
+            let tek_renk = Rast::yeni(tohum ^ 0x7e ^ palet as u64).oran() < 0.45;
+            let p = &PALETLER[palet];
+            // Bitişi sahnelerin süresi belli olunca konur.
+            s.nesne = x.kaynak.map(|k| Nesne::yeni(x, k, bicim, yer, (son_nesne, 0.0), p, tek_renk, s.tohum));
+        }
+        if let Some(x) = siren {
+            sirenler.push(z[x.kelime].bas - 0.1);
+        }
         s.guc = 1.0 + 0.35 * (*kacinci as f32 - 1.0).min(3.0) * f32::from(u8::from(nakarat));
         // Sahne ilk kelimenin hareketiyle açılır, ama önceki kelimeye okunacak süre bırakır.
         let pay = if matches!(s.tur, Tur::Tunel) { 0.30 } else { ONCE + 0.03 };
@@ -472,6 +505,20 @@ pub fn kur(
     for i in 0..n {
         sahneler[i].son = if i + 1 < n { sahneler[i + 1].bas } else { sure.max(sahneler[i].bas + 0.1) };
     }
+    for s in &mut sahneler {
+        if let Some(n) = &mut s.nesne {
+            // Sahnenin sonuna sıkışan nesne görünecek kadar öne alınır.
+            n.bas = n.bas.min(s.son - 0.9).max(s.bas);
+            n.son = s.son;
+        }
+    }
+    let sirenler = sirenler
+        .into_iter()
+        .map(|bas: f32| {
+            let s = sahneler.iter().find(|s| s.bas <= bas + 0.1 && bas + 0.1 < s.son);
+            (bas, s.map_or(bas, |s| s.son).max(bas + 2.5))
+        })
+        .collect();
     // Süresi baştan bilinmediği için başlık burada denetlenir.
     for s in &mut sahneler {
         if matches!(s.tur, Tur::Ara) && s.sozcukler.last().is_some_and(|k| k.bas > s.son - 0.6) {
@@ -505,6 +552,7 @@ pub fn kur(
         kararmalar: Vec::new(),
         donusler: Vec::new(),
         sarsintilar: Vec::new(),
+        sirenler,
         sahneler,
         tohum,
     };
@@ -524,13 +572,16 @@ fn olaylar(k: &mut Kurgu) {
     for s in &k.sahneler {
         let p = &PALETLER[s.palet];
         let vurgu = renk(p.vurgu[0]);
+        if let Some(n) = s.nesne.as_ref().filter(|n| n.hareket == Hareket::Duser) {
+            k.sarsintilar.push((n.bas, 0.9));
+        }
         for (i, w) in s.sozcukler.iter().enumerate() {
             let carpan = matches!(s.tur, Tur::Carpisma(_)) && i > 0;
             let sert = carpan || matches!(w.giris, Giris::Dus | Giris::Uzaklas) && !matches!(s.tur, Tur::Tunel | Tur::Halka(..));
             let mut sac = |adet, hiz, dogum, cekim, renk| {
                 k.sacilmalar.push(Sacilma {
                     an: w.bas,
-                    yer: w.merkez,
+                    yer: w.merkez + s.kay,
                     yayilma: w.boyut / 2.0,
                     renk,
                     adet,
@@ -571,6 +622,7 @@ fn olaylar(k: &mut Kurgu) {
 #[cfg(test)]
 mod testler {
     use super::*;
+    use crate::sahne::gorsel::Kaynak;
     use crate::sahne::{UZAKLIK, oyun::Tur};
     use glam::camera::rh::{proj::directx as izdusum, view as gorus};
 
@@ -593,18 +645,62 @@ mod testler {
         (0..100).map(|i| (i as f32 * 0.5, 0.8)).collect()
     }
 
+    /// Her dört kelimede bir nesne ister; hareketler sırayla denenir.
+    fn gorseller(adet: usize) -> Vec<Gorsel> {
+        use Hareket::*;
+        let h = [Otur, Gecer, Titrer, Ucar, Atar, Yagar, Doner, Duser];
+        (0..adet / 4)
+            .map(|i| Gorsel {
+                kelime: i * 4 + 1,
+                kaynak: Some((Kaynak::Siluet(i as u16), [1.0, [0.4, 1.0][i % 2]])),
+                hareket: h[i % h.len()],
+                siren: i % 5 == 0,
+            })
+            .collect()
+    }
+
     fn kurgu(aralik: f32, b: Bicim, tohum: u64) -> (Vec<Zamanli>, Kurgu) {
+        kurgu_g(aralik, b, tohum, true)
+    }
+
+    fn kurgu_g(aralik: f32, b: Bicim, tohum: u64, nesneli: bool) -> (Vec<Zamanli>, Kurgu) {
         let z = sozler(aralik);
         let sure = z.last().unwrap().son + 5.0;
-        let k = kur(&z, &vuruslar(), sure, b, tohum, &Baslik { ad: "Zeytin Dalı".into(), sanatci: "Musab".into() });
+        let k = kur(&z, &vuruslar(), sure, b, tohum, &Baslik { ad: "Zeytin Dalı".into(), sanatci: "Musab".into() }, &if nesneli { gorseller(z.len()) } else { Vec::new() });
         (z, k)
+    }
+
+    #[test]
+    fn nesneler_ekranda_ve_seyrek() {
+        for b in [Bicim::Yatay, Bicim::Dikey] {
+            let en = if b == Bicim::Yatay { 16.0 / 9.0 } else { 9.0 / 16.0 };
+            for tohum in 0..8 {
+                let (_, k) = kurgu(0.45, b, tohum);
+                let nesneli: Vec<_> = k.sahneler.iter().filter_map(|s| Some((s, s.nesne.as_ref()?))).collect();
+                assert!(nesneli.len() >= 3);
+                for (s, n) in nesneli {
+                    assert!(n.bas >= s.bas && n.son == s.son);
+                    let t = n.bas + 0.75;
+                    let Some(d) = n.durus(t, 0.0).filter(|_| t < s.son - 0.5) else { continue };
+                    let c = k.kare(t).kamera;
+                    let m = izdusum::perspective(c.aci, en, 0.1, 200.0)
+                        * gorus::look_at_mat4(c.goz, c.hedef, Vec3::new(c.donus.sin(), c.donus.cos(), 0.0));
+                    let e = m.project_point3(d.yer);
+                    assert!(e.x.abs() < 0.85 && e.y.abs() < 0.85, "{:?} {e}", n.hareket);
+                }
+                // Siren yumuşak yanar: art arda karelerde sıçramaz.
+                let g: Vec<_> = (0..(k.sure * 60.0) as usize).map(|i| k.siren(i as f32 / 60.0)).collect();
+                assert!(g.iter().any(|g| g[0] > 0.9) && g.iter().any(|g| g[1] > 0.9));
+                assert!(g.windows(2).all(|w| (w[0][0] - w[1][0]).abs() < 0.2));
+            }
+        }
     }
 
     #[test]
     fn her_kelime_bir_kez_ve_zamaninda() {
         for (aralik, b) in [(0.45, Bicim::Yatay), (0.45, Bicim::Dikey), (0.32, Bicim::Yatay), (0.32, Bicim::Dikey)] {
             for tohum in 0..12 {
-                let (z, k) = kurgu(aralik, b, tohum);
+                let (z, k) = kurgu_g(aralik, b, tohum, tohum % 2 == 0);
                 let mut nolar: Vec<_> =
                     k.sahneler.iter().flat_map(|s| s.sozcukler.iter().filter_map(|w| w.no)).collect();
                 nolar.sort();
@@ -674,7 +770,7 @@ mod testler {
 
     #[test]
     fn sozsuz_ve_bos() {
-        let k = kur(&[], &[], 10.0, Bicim::Dikey, 1, &Baslik::default());
+        let k = kur(&[], &[], 10.0, Bicim::Dikey, 1, &Baslik::default(), &[]);
         assert!(!k.kare(5.0).harfler.is_empty());
     }
 }

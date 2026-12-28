@@ -2,6 +2,7 @@
 
 use crate::ayar::Ayar;
 use crate::dil::metin;
+use crate::anahtar::Anahtarlar;
 use crate::is::{Haber, Istek, Surmekte};
 use crate::kayit::{self, Kalite};
 use crate::proje::Adim;
@@ -280,6 +281,8 @@ impl Pencere {
             .tooltip_text(m.videolar)
             .build();
         ust_cubuk.pack_end(&videolar);
+        let ayarlar = gtk::Button::builder().icon_name("emblem-system-symbolic").tooltip_text(m.ayarlar).build();
+        ust_cubuk.pack_end(&ayarlar);
         let govde = adw::ToolbarView::new();
         govde.add_top_bar(&ust_cubuk);
         govde.set_content(Some(&bildiri));
@@ -346,6 +349,7 @@ impl Pencere {
             p.sonuc.replace(None);
             p.klasoru_ac();
         });
+        bagla(&ayarlar, |p| crate::ayarlar::ac(&p.kok));
         bagla(&yeni, |p| p.sayfa("hazirlik"));
         bagla(&geri, |p| p.sayfa("hazirlik"));
 
@@ -523,6 +527,7 @@ impl Pencere {
             tohum: 0,
             klasor: kayit::klasor(),
             aralik: None,
+            anahtarlar: Default::default(),
         })
     }
 
@@ -543,9 +548,14 @@ impl Pencere {
         }
         let (ver, al) = async_channel::unbounded();
         let program = std::env::current_exe().unwrap_or_else(|_| "tellal".into());
-        self.is.replace(Some(Surmekte::baslat(&program, i, move |h| drop(ver.send_blocking(h)))));
         let z = Rc::downgrade(self);
         glib::spawn_future_local(async move {
+            // Anahtarlar ekranda ve saklanan istekte tutulmaz, işe başlarken okunur.
+            i.anahtarlar = Anahtarlar::oku().await;
+            {
+                let Some(p) = z.upgrade().filter(|p| p.is_no.get() == no) else { return };
+                p.is.replace(Some(Surmekte::baslat(&program, i, move |h| drop(ver.send_blocking(h)))));
+            }
             let (mut adim, mut bas) = (None, Instant::now());
             while let Ok(h) = al.recv().await {
                 let Some(p) = z.upgrade().filter(|p| p.is_no.get() == no) else { return };
@@ -577,6 +587,7 @@ impl Pencere {
                     Adim::Ayirma => m.adim_ayirma,
                     Adim::Hizalama => m.adim_hizalama,
                     Adim::Saglama => m.adim_saglama,
+                    Adim::Gorsel => m.adim_gorsel,
                     Adim::Kayit => m.adim_kayit,
                 });
                 self.yuzde.set_label(&format!("%{:.0}", o * 100.0));
@@ -584,12 +595,20 @@ impl Pencere {
                 let k = kalan_sn(adim_basi.elapsed().as_secs_f32(), *o);
                 self.kalan.set_label(&k.map(m.kalan).unwrap_or_default());
             }
-            Haber::Bitti { video, kuskulu, toplam } => {
+            Haber::Bitti { video, kuskulu, toplam, pixabay, uyari } => {
                 self.durdur();
                 let bicim = self.istek.borrow().as_ref().map(|i| i.bicim);
                 self.video_cerceve.set_ratio(if bicim == Some(Bicim::Dikey) { 9.0 / 16.0 } else { 16.0 / 9.0 });
-                self.kuskulu.set_visible(*kuskulu > 0);
-                self.kuskulu.set_label(&(m.kuskulu)(*kuskulu, *toplam));
+                let notlar: Vec<String> = [
+                    (*kuskulu > 0).then(|| (m.kuskulu)(*kuskulu, *toplam)),
+                    uyari.clone(),
+                    pixabay.then(|| m.kaynak.to_string()),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
+                self.kuskulu.set_visible(!notlar.is_empty());
+                self.kuskulu.set_label(&notlar.join("\n"));
                 self.sonuc.replace(Some(video.clone()));
                 self.sayfa("bitti");
                 self.video.set_file(Some(&gio::File::for_path(video)));

@@ -55,6 +55,7 @@ metinler! {
     adim_ayirma: "Ses müzikten ayrılıyor", "Separating the voice from the music";
     adim_hizalama: "Sözlerin yeri bulunuyor", "Finding where each word is sung";
     adim_saglama: "Bulunan yerler sınanıyor", "Double-checking the timing";
+    adim_gorsel: "Görseller seçiliyor", "Choosing the images";
     adim_kayit: "Video çiziliyor", "Drawing the video";
     hazir: "Videon hazır", "Your video is ready";
     karistir: "Karıştır", "Shuffle";
@@ -69,6 +70,20 @@ metinler! {
     surdur: "Sürdür", "Keep going";
     kapat: "Kapat", "Close";
     okunamadi: "Bu dosya okunamadı", "This file could not be read";
+    ayarlar: "Ayarlar", "Settings";
+    pixabay_anahtar: "Pixabay API anahtarı", "Pixabay API key";
+    pixabay_acik: "Sözlerde geçen nesnelerin görselleri Pixabay'den alınır. Pixabay'e yalnız aranan kelimeler gönderilir.",
+        "Images of things mentioned in the lyrics come from Pixabay. Only the searched words are sent to Pixabay.";
+    claude_anahtar: "Claude API anahtarı", "Claude API key";
+    claude_acik: "Claude sözleri okur, hangi kelimede hangi görselin geleceğini anlama göre seçer. Sözlerin tamamı Anthropic'e gönderilir ve 30 gün saklanabilir. Kullanım, anahtarın hesabından ücretlendirilir.",
+        "Claude reads the lyrics and picks which image appears on which word by meaning. The full lyrics are sent to Anthropic and may be kept for 30 days. Usage is billed to the key's account.";
+    anahtar_bakiliyor: "Anahtara bakılıyor", "Looking for the key";
+    anahtar_deneniyor: "Anahtar deneniyor", "Trying the key";
+    anahtar_var: "Anahtar bilgisayarının anahtarlığında kayıtlı", "The key is saved in your computer's keyring";
+    anahtar_yok: "Anahtar yok", "No key";
+    anahtar_sil: "Anahtarı sil", "Delete the key";
+    kaynak: "Görseller: Pixabay", "Images: Pixabay";
+    anahtarlik_yok: "Anahtarlık açılamadı, anahtar kaydedilmedi", "The keyring could not be opened, the key was not saved";
     @islev
     kalan(u64): |s| if s < 60 { "1 dakikadan az kaldı".into() } else { format!("Yaklaşık {} dakika kaldı", s.div_ceil(60)) },
         |s| if s < 60 { "Less than a minute left".into() } else { format!("About {} min left", s.div_ceil(60)) };

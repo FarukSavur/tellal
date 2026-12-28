@@ -34,7 +34,7 @@ fn main() {
             p.haber(&Haber::Ilerleme(Adim::Kayit, 0.42), Instant::now() - Duration::from_secs(100));
             bekle().await;
             cek(&p, k.join("e3.png"));
-            p.haber(&Haber::Bitti { video: a[3].clone().into(), kuskulu: 12, toplam: 319 }, Instant::now());
+            p.haber(&Haber::Bitti { video: a[3].clone().into(), kuskulu: 12, toplam: 319, pixabay: true, uyari: None }, Instant::now());
             glib::timeout_future(Duration::from_secs(4)).await;
             cek(&p, k.join("e4.png"));
             p.haber(&Haber::Hata("Bu dosyada okunabilir ses yok.".into()), Instant::now());
