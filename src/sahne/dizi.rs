@@ -1,6 +1,6 @@
 //! Sözleri sahnelere bölme ve her sahneyi kurma.
 
-use super::gorsel::{Gorsel, Nesne, bol};
+use super::gorsel::{Gorsel, Nesne, Sus, bol};
 use super::fizik::{self, Cikis, Cisim, Iz};
 use super::oyun::{CARPMA_SURE, CARPMA_X, Devir, Giris, ONCE, Pano, PanoTuru, Sahne, Sozcuk, Tas, Tur};
 use super::{Baslik, Bicim, Kurgu, Sacilma, arac::*, yerlesim};
@@ -445,6 +445,7 @@ impl Kurucu<'_> {
             nesne: None,
             kay: Vec3::ZERO,
             akar: false,
+            zemin: None,
             cikis: Cikis::Yigil,
             dagilma: Default::default(),
             guc: 1.0,
@@ -493,6 +494,7 @@ impl Kurucu<'_> {
             nesne: None,
             kay: Vec3::ZERO,
             akar: false,
+            zemin: None,
             cikis: Cikis::Patla,
             dagilma: Default::default(),
             guc: 1.0,
@@ -509,7 +511,7 @@ pub fn kur(
     bicim: Bicim,
     tohum: u64,
     baslik: &Baslik,
-    gorseller: &[Gorsel],
+    Sus { gorseller, zeminler }: Sus,
 ) -> Kurgu {
     let mut k = Kurucu { z, bicim, alan: bicim.alan() };
     let mut r = Rast::yeni(tohum);
@@ -614,10 +616,9 @@ pub fn kur(
         if let (Some(x), Some((_, kay, yer))) = (gorsel, yerler) {
             son_nesne = z[x.kelime].bas;
             s.kay = kay;
-            let tek_renk = Rast::yeni(tohum ^ 0x7e ^ palet as u64).oran() < 0.45;
             let p = &PALETLER[palet];
             // Bitişi sahnelerin süresi belli olunca konur.
-            s.nesne = x.kaynak.map(|k| Nesne::yeni(&x, k, bicim, yer, (son_nesne, 0.0), p, tek_renk, s.tohum));
+            s.nesne = x.kaynak.map(|k| Nesne::yeni(&x, k, bicim, yer, (son_nesne, 0.0), p, s.tohum));
         }
         if let Some(x) = siren {
             sirenler.push(z[x.kelime].bas - 0.1);
@@ -645,6 +646,14 @@ pub fn kur(
     let n = sahneler.len();
     for i in 0..n {
         sahneler[i].son = if i + 1 < n { sahneler[i + 1].bas } else { sure.max(sahneler[i].bas + 0.1) };
+    }
+    for &(kelime, film) in zeminler {
+        let Some(i) = sahneler.iter().position(|s| s.sozcukler.iter().any(|w| w.no == Some(kelime))) else { continue };
+        // Film, rengin değiştiği yere kadar ama en çok on saniye sürer.
+        let (bas, palet) = (sahneler[i].bas, sahneler[i].palet);
+        for s in sahneler[i..].iter_mut().take_while(|s| s.palet == palet && s.bas - bas < 10.0) {
+            s.zemin = Some(film);
+        }
     }
     for s in &mut sahneler {
         if let Some(n) = &mut s.nesne {
@@ -807,7 +816,10 @@ mod testler {
     fn kurgu_g(aralik: f32, b: Bicim, tohum: u64, nesneli: bool) -> (Vec<Zamanli>, Kurgu) {
         let z = sozler(aralik);
         let sure = z.last().unwrap().son + 5.0;
-        let k = kur(&z, &vuruslar(), sure, b, tohum, &Baslik { ad: "Zeytin Dalı".into(), sanatci: "Musab".into() }, &if nesneli { gorseller(z.len()) } else { Vec::new() });
+        let k = kur(&z, &vuruslar(), sure, b, tohum, &Baslik { ad: "Zeytin Dalı".into(), sanatci: "Musab".into() }, Sus {
+            gorseller: &if nesneli { gorseller(z.len()) } else { Vec::new() },
+            zeminler: &[(1, 0), (12, 1)],
+        });
         (z, k)
     }
 
@@ -911,6 +923,16 @@ mod testler {
     }
 
     #[test]
+    fn zemin_filmi_kelimesiyle_gelir() {
+        let (_, k) = kurgu(0.45, Bicim::Yatay, 4);
+        for (kelime, film) in [(1, 0), (12, 1)] {
+            let s = k.sahneler.iter().find(|s| s.sozcukler.iter().any(|w| w.no == Some(kelime))).unwrap();
+            assert_eq!(k.kare((s.bas + s.son) / 2.0).duvar.film, Some(film));
+        }
+        assert!(k.sahneler.iter().any(|s| s.zemin.is_none()));
+    }
+
+    #[test]
     fn panolar_yaziyi_sarar() {
         let mut turler = std::collections::HashSet::new();
         for b in [Bicim::Yatay, Bicim::Dikey] {
@@ -936,7 +958,7 @@ mod testler {
 
     #[test]
     fn sozsuz_ve_bos() {
-        let k = kur(&[], &[], 10.0, Bicim::Dikey, 1, &Baslik::default(), &[]);
+        let k = kur(&[], &[], 10.0, Bicim::Dikey, 1, &Baslik::default(), Sus::default());
         assert!(!k.kare(5.0).harfler.is_empty());
     }
 }

@@ -19,9 +19,28 @@ pub struct Gorsel {
     pub buyuk: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Dosya {
+    #[serde(default)]
+    pub url: String,
+}
+
+/// Bir videonun boyları; zemin için en küçüğü yeter.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Boylar {
+    pub tiny: Dosya,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Video {
+    pub id: u64,
+    pub tags: String,
+    pub videos: Boylar,
+}
+
 #[derive(Deserialize)]
-struct Yanit {
-    hits: Vec<Gorsel>,
+struct Yanit<T> {
+    hits: Vec<T>,
 }
 
 pub struct Pixabay {
@@ -46,9 +65,17 @@ impl Pixabay {
 
     /// `secenek` Pixabay'in kendi arama seçenekleridir.
     pub fn ara(&self, sorgu: &str, secenek: &[(&str, &str)]) -> Result<Vec<Gorsel>> {
+        self.sor("", sorgu, secenek)
+    }
+
+    pub fn video_ara(&self, sorgu: &str) -> Result<Vec<Video>> {
+        self.sor("videos/", sorgu, &[("video_type", "film"), ("per_page", "30")])
+    }
+
+    fn sor<T: serde::de::DeserializeOwned>(&self, yol: &str, sorgu: &str, secenek: &[(&str, &str)]) -> Result<Vec<T>> {
         let y = self
             .istemci
-            .get(&self.kok)
+            .get(format!("{}{yol}", self.kok))
             .query(&[("key", self.anahtar.as_str()), ("q", sorgu), ("safesearch", "true")])
             .query(secenek)
             .send()
@@ -60,7 +87,7 @@ impl Pixabay {
             StatusCode::TOO_MANY_REQUESTS => bail!("Pixabay istek sınırı doldu."),
             d => bail!("Pixabay {d} yanıtını verdi."),
         }
-        Ok(y.json::<Yanit>().map_err(|h| anyhow!("Pixabay yanıtı okunamadı: {}", h.without_url()))?.hits)
+        Ok(y.json::<Yanit<T>>().map_err(|h| anyhow!("Pixabay yanıtı okunamadı: {}", h.without_url()))?.hits)
     }
 
     pub fn sina(&self) -> Result<()> {

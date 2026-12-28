@@ -55,12 +55,13 @@ fn yap(i: &Istek) -> Result<Haber> {
         bildir(&Haber::Ilerleme(Adim::Gorsel, o));
     });
     bildir(&Haber::Ilerleme(Adim::Kayit, 0.0));
-    let kurgu = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, i.bicim, i.tohum, &i.baslik, &g.gorseller);
+    let kurgu = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, i.bicim, i.tohum, &i.baslik, g.sus());
     let (a, b) = i.aralik.unwrap_or((0.0, s.sure));
     let video = kayit::kaydet(
         &kayit::Istek {
             kurgu: &kurgu,
             fotolar: &g.fotolar,
+            filmler: &g.filmler,
             sarki: &i.sarki,
             boyut: kayit::boyut(i.bicim, i.kalite),
             klasor: &i.klasor,
@@ -73,7 +74,7 @@ fn yap(i: &Istek) -> Result<Haber> {
         },
     )?;
     let kuskulu = s.kelimeler.iter().filter(|k| k.kuskulu).count();
-    Ok(Haber::Bitti { video, kuskulu, toplam: s.kelimeler.len(), pixabay: !g.fotolar.is_empty(), uyari: g.uyari })
+    Ok(Haber::Bitti { video, kuskulu, toplam: s.kelimeler.len(), pixabay: !(g.fotolar.is_empty() && g.filmler.is_empty()), uyari: g.uyari })
 }
 
 /// Alt sürecin giriş noktası.

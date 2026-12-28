@@ -1,7 +1,7 @@
 //! Claude anahtarı yokken görselleri seçen küçük sözlük.
 
 use crate::soz::{self, Kelime};
-use crate::yonetmen::{Hareket, Secim};
+use crate::yonetmen::{Hareket, Plan, Secim, Zemin};
 
 /// kökler | Pixabay araması | hareket | hazır siluet. Siren satırları `!` ile başlar.
 const SATIRLAR: &str = "
@@ -116,6 +116,44 @@ satranç,satranc|chess piece|Otur|satranc
 çapa|anchor|Duser|capa
 ";
 
+/// kökler | arka planda oynayacak görüntü
+const YERLER: &str = "
+gece,karanlık,karanlığ|city night
+şehir,şehr,istanbul,ankara|city traffic
+sokak,sokağ,cadde,mahalle|street night
+yol,otoban|road driving
+deniz,sahil,dalga|sea waves
+yağmur|rain window
+kar|snow falling
+ateş,alev,yangın|fire
+orman|forest
+gökyüzü,bulut|clouds sky
+güneş,sabah,şafak,şafağ|sunrise
+yıldız|starry sky
+dağ|mountains
+duman,sis|smoke
+çöl|desert
+nehir,ırmak,ırmağ|river
+";
+
+/// İki film arasında en az bu kadar kelime geçer.
+const ZEMIN_ARASI: usize = 14;
+
+fn yerler(k: &[Kelime]) -> Vec<Zemin> {
+    let mut y: Vec<Zemin> = Vec::new();
+    for (i, k) in k.iter().enumerate() {
+        if y.last().is_some_and(|y| i < y.kelime + ZEMIN_ARASI) {
+            continue;
+        }
+        let s = soz::sade(&k.metin);
+        let bulunan = YERLER.lines().filter_map(|y| y.split_once('|')).find(|(kokler, _)| {
+            !HARIC.contains(&s.as_str()) && kokler.split(',').any(|k| kokten(&s, &[k]))
+        });
+        y.extend(bulunan.map(|b| Zemin { kelime: i, arama: b.1.into() }));
+    }
+    y
+}
+
 const EKLER: &[&str] = &[
     "lar", "ler", "ı", "i", "u", "ü", "a", "e", "yı", "yi", "yu", "yü", "ya", "ye", "da", "de", "ta", "te", "dan", "den",
     "tan", "ten", "ın", "in", "un", "ün", "nın", "nin", "nun", "nün", "m", "ım", "im", "um", "üm", "n", "mız", "miz",
@@ -167,15 +205,22 @@ fn hareket(ad: &str) -> Hareket {
     }
 }
 
-pub fn sec(k: &[Kelime]) -> Vec<Secim> {
-    k.iter()
+pub fn sec(k: &[Kelime]) -> Plan {
+    let secimler = k
+        .iter()
         .enumerate()
         .filter_map(|(i, k)| {
             let (siren, [_, arama, h, _]) = bul(&soz::sade(&k.metin))?;
             let yedek = arama.rsplit(' ').next().unwrap_or(arama).into();
             Some(Secim { kelime: i, arama: arama.into(), yedek, hareket: hareket(h), siren })
         })
-        .collect()
+        .collect();
+    Plan { secimler, zeminler: yerler(k) }
+}
+
+/// Sözün sözlükteki silueti.
+pub fn kelime_silueti(sade: &str) -> Option<&'static str> {
+    bul(sade).map(|s| s.1[3])
 }
 
 /// Fotoğraf bulunamayınca kullanılacak hazır siluet.
@@ -200,6 +245,12 @@ mod testler {
         for s in ["karar", "karın", "parça", "evet", "güle", "davet", "başka", "bastı", "kurtul", "kusur", "zarar", "trend"] {
             assert_eq!(ad(s), None, "{s}");
         }
+    }
+
+    #[test]
+    fn yerler_seyrek_secilir() {
+        let y = sec(&soz::coz("gecenin karanlığında yürüdüm\ndenize baktım ve sustum ve durdum ve bir daha sustum ve kaldım orada\nyağmurda ıslandım")).zeminler;
+        assert_eq!(y.iter().map(|y| y.arama.as_str()).collect::<Vec<_>>(), ["city night", "rain window"]);
     }
 
     #[test]

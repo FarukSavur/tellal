@@ -25,6 +25,14 @@ pub struct Gorsel {
     pub siren: bool,
 }
 
+/// Sözlere göre seçilmiş, kurguya katılacak görseller.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Sus<'a> {
+    pub gorseller: &'a [Gorsel],
+    /// Kelime sırası ve o kelimeyle zemine gelecek film.
+    pub zeminler: &'a [(usize, u16)],
+}
+
 /// Nesnenin üst üste gelen katlarından biri.
 #[derive(Debug, Clone, Copy)]
 struct Kat {
@@ -58,7 +66,6 @@ pub(super) fn bol(b: Bicim, alan: Vec2, yan: f32) -> (Vec2, Vec3, Vec3) {
 }
 
 impl Nesne {
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn yeni(
         g: &Gorsel,
         (kaynak, boyut): (Kaynak, [f32; 2]),
@@ -66,19 +73,15 @@ impl Nesne {
         yer: Vec3,
         (bas, son): (f32, f32),
         palet: &Palet,
-        tek_renk: bool,
         tohum: u64,
     ) -> Self {
         let olcek = (5.7 / boyut[0].max(0.1)).min(6.0 / boyut[1].max(0.1)).min(7.5);
-        let kat = |yazi, harf, cizgi, renk, z, derin| Kat { ag: Bicimli { harf, yazi, cizgi }, renk, z, derin };
+        let kat = |yazi, harf, renk, z, derin| Kat { ag: Bicimli { harf, yazi, cizgi: false }, renk, z, derin };
         let katlar = match kaynak {
-            Kaynak::Foto(n) => {
-                let r = if tek_renk { renk(palet.vurgu[0]) } else { Vec3::splat(0.85) };
-                vec![kat(YaziTipi::Foto(n), '1', tek_renk, r, 0.0, 0.34)]
-            }
+            Kaynak::Foto(n) => vec![kat(YaziTipi::Foto(n), '1', Vec3::splat(0.85), 0.0, 0.34)],
             Kaynak::Siluet(n) => vec![
-                kat(YaziTipi::Nesne(n), nesne::TABAN, false, renk(palet.duvar) * 0.16, -0.16, 0.42),
-                kat(YaziTipi::Nesne(n), nesne::ON, false, renk(palet.vurgu[0]), 0.16, 0.30),
+                kat(YaziTipi::Nesne(n), nesne::TABAN, renk(palet.duvar) * 0.16, -0.16, 0.42),
+                kat(YaziTipi::Nesne(n), nesne::ON, renk(palet.vurgu[0]), 0.16, 0.30),
             ],
         };
         Self {

@@ -121,6 +121,8 @@ pub struct Sahne {
     pub kay: Vec3,
     /// Zeminde renkler akar.
     pub akar: bool,
+    /// Zeminde oynayan film.
+    pub zemin: Option<u16>,
     pub cikis: Cikis,
     pub(super) dagilma: (Vec<usize>, Iz),
     pub guc: f32,

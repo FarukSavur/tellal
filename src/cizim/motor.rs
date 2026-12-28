@@ -1,6 +1,7 @@
 //! Kare tarifini ekran kartında çizer ve sonucu belleğe alır.
 
 use super::cam;
+use super::film::{self, Film};
 use super::foto::{self, Foto};
 use super::kare::{Bicimli, Kare, YaziTipi};
 use super::yazi::{Agac, Kose};
@@ -30,6 +31,7 @@ struct Genel {
     efekt: [f32; 4],
     akis: [[f32; 4]; 4],
     siren: [f32; 4],
+    film: [f32; 4],
 }
 
 #[repr(C)]
@@ -87,6 +89,8 @@ pub struct Motor {
     golge_bg: BindGroup,
     ana_l: BindGroupLayout,
     ana_bg: BindGroup,
+    foto_d: Texture,
+    film_d: Texture,
     golge_v: TextureView,
     cok: TextureView,
     derin: TextureView,
@@ -129,12 +133,12 @@ fn tampon(d: &Device, boy: u64, u: BufferUsages) -> Buffer {
     })
 }
 
-/// Fotoğraf katmanları; fotoğraf yokken tek boş katman durur.
-fn foto_dokusu(d: &Device, adet: u32) -> Texture {
+/// Görsel katmanları; görsel yokken tek boş katman durur.
+fn dizi_dokusu(d: &Device, en: u32, boy: u32, kat: u32, adet: u32) -> Texture {
     d.create_texture(&TextureDescriptor {
         label: None,
-        size: Extent3d { width: foto::KENAR, height: foto::KENAR, depth_or_array_layers: adet },
-        mip_level_count: foto::KENAR.ilog2() + 1,
+        size: Extent3d { width: en, height: boy, depth_or_array_layers: adet },
+        mip_level_count: kat,
         sample_count: 1,
         dimension: TextureDimension::D2,
         format: TextureFormat::Rgba8UnormSrgb,
@@ -144,7 +148,11 @@ fn foto_dokusu(d: &Device, adet: u32) -> Texture {
     })
 }
 
-fn ana_bagla(d: &Device, l: &BindGroupLayout, genel: &Buffer, golge: &TextureView, foto: &Texture) -> BindGroup {
+fn foto_dokusu(d: &Device, adet: u32) -> Texture {
+    dizi_dokusu(d, foto::KENAR, foto::KENAR, foto::KENAR.ilog2() + 1, adet)
+}
+
+fn ana_bagla(d: &Device, l: &BindGroupLayout, genel: &Buffer, golge: &TextureView, foto: &Texture, film: &Texture) -> BindGroup {
     let kiyas = d.create_sampler(&SamplerDescriptor {
         mag_filter: FilterMode::Linear,
         min_filter: FilterMode::Linear,
@@ -158,9 +166,8 @@ fn ana_bagla(d: &Device, l: &BindGroupLayout, genel: &Buffer, golge: &TextureVie
         anisotropy_clamp: 8,
         ..Default::default()
     });
-    let foto = foto.create_view(&TextureViewDescriptor {
-        dimension: Some(TextureViewDimension::D2Array),
-        ..Default::default()
+    let [foto, film] = [foto, film].map(|t| {
+        t.create_view(&TextureViewDescriptor { dimension: Some(TextureViewDimension::D2Array), ..Default::default() })
     });
     let e = |binding, resource| BindGroupEntry { binding, resource };
     d.create_bind_group(&BindGroupDescriptor {
@@ -176,6 +183,7 @@ fn ana_bagla(d: &Device, l: &BindGroupLayout, genel: &Buffer, golge: &TextureVie
             e(2, BindingResource::Sampler(&kiyas)),
             e(3, BindingResource::TextureView(&foto)),
             e(4, BindingResource::Sampler(&yumusak)),
+            e(5, BindingResource::TextureView(&film)),
         ],
     })
 }
@@ -255,6 +263,14 @@ impl Motor {
                 ..doku_g(3, suzgec)
             },
             ornekle_g(4, SamplerBindingType::Filtering),
+            BindGroupLayoutEntry {
+                ty: BindingType::Texture {
+                    sample_type: suzgec,
+                    view_dimension: TextureViewDimension::D2Array,
+                    multisampled: false,
+                },
+                ..doku_g(5, suzgec)
+            },
         ]);
         let son_l = duzen(&[
             doku_g(0, suzgec),
@@ -494,7 +510,8 @@ impl Motor {
         };
         let gorunum = |binding, t| BindGroupEntry { binding, resource: BindingResource::TextureView(t) };
         let golge_bg = bag(&golge_l, &[genel_b(0)]);
-        let ana_bg = ana_bagla(d, &ana_l, &genel, &golge_v, &foto_dokusu(d, 1));
+        let (foto_d, film_d) = (foto_dokusu(d, 1), dizi_dokusu(d, film::EN, film::BOY, 1, 1));
+        let ana_bg = ana_bagla(d, &ana_l, &genel, &golge_v, &foto_d, &film_d);
         let uclu = |a, b, c| {
             bag(
                 &son_l,
@@ -559,6 +576,8 @@ impl Motor {
             golge_bg,
             ana_l,
             ana_bg,
+            foto_d,
+            film_d,
             golge_v,
             cok,
             derin,
@@ -599,12 +618,39 @@ impl Motor {
                     Extent3d { width: boy, height: boy, depth_or_array_layers: 1 },
                 );
             }
-            for cizgi in [false, true] {
-                self.agac.koy(Bicimli { harf: '1', yazi: YaziTipi::Foto(i as u16), cizgi }, f.ag.clone());
-            }
+            self.agac.koy(Bicimli { harf: '1', yazi: YaziTipi::Foto(i as u16), cizgi: false }, f.ag.clone());
         }
         self.aglari_yukle();
-        self.ana_bg = ana_bagla(&self.aygit, &self.ana_l, &self.genel, &self.golge_v, &t);
+        self.foto_d = t;
+        self.bagla();
+    }
+
+    /// `Duvar::film` sıraları bu listeyi gösterir. Çizimden önce bir kez verilir.
+    pub fn filmler(&mut self, f: &[Film]) {
+        if f.is_empty() {
+            return;
+        }
+        assert!(f.len() <= film::EN_COK);
+        let t = dizi_dokusu(&self.aygit, film::EN, film::BOY, 1, f.len() as u32 * film::KARE);
+        for (i, f) in f.iter().enumerate() {
+            self.kuyruk.write_texture(
+                TexelCopyTextureInfo {
+                    texture: &t,
+                    mip_level: 0,
+                    origin: Origin3d { x: 0, y: 0, z: i as u32 * film::KARE },
+                    aspect: TextureAspect::All,
+                },
+                &f.0,
+                TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(film::EN * 4), rows_per_image: Some(film::BOY) },
+                Extent3d { width: film::EN, height: film::BOY, depth_or_array_layers: film::KARE },
+            );
+        }
+        self.film_d = t;
+        self.bagla();
+    }
+
+    fn bagla(&mut self) {
+        self.ana_bg = ana_bagla(&self.aygit, &self.ana_l, &self.genel, &self.golge_v, &self.foto_d, &self.film_d);
     }
 
     fn aglari_yukle(&mut self) {
@@ -637,6 +683,10 @@ impl Motor {
             efekt: [k.efekt.parlama, k.efekt.renk_kayma, k.efekt.karartma, 0.0],
             akis: [d.akis[0], d.akis[1], d.onceki_akis[0], d.onceki_akis[1]].map(|r| r.extend(0.0).into()),
             siren: [k.efekt.siren[0], k.efekt.siren[1], 0.0, 0.0],
+            film: {
+                let taban = |f: Option<u16>| f.map_or(-1.0, |f| (u32::from(f) * film::KARE) as f32);
+                [taban(d.film), taban(d.onceki_film), film::konum(d.faz), 0.0]
+            },
         }
     }
 
@@ -677,7 +727,7 @@ impl Motor {
                     yer: h.yer,
                     renk: h.renk.extend(h.isik).into(),
                     ek: match h.ag.yazi {
-                        YaziTipi::Foto(no) => [h.bulanik, f32::from(no) + 1.0, f32::from(u8::from(h.ag.cizgi)), 0.0],
+                        YaziTipi::Foto(no) => [h.bulanik, f32::from(no) + 1.0, 0.0, 0.0],
                         _ => [h.bulanik, 0.0, 0.0, 0.0],
                     },
                 });
@@ -895,6 +945,8 @@ mod testler {
                 akis: [Vec3::new(0.02, 0.2, 0.3); 2],
                 onceki_akis: [Vec3::ZERO; 2],
                 gecis: 1.0,
+                film: None,
+                onceki_film: None,
                 desen: 0,
                 faz: 0.0,
                 z: -2.5,
@@ -947,6 +999,38 @@ mod testler {
         assert!(bas[0] > 180, "eski kare görünmeli: {bas:?}");
         let son = orta(&m.hemen(&[kir(1.29)]).unwrap(), 640, 360);
         assert!(son[2] > son[0] + 40, "yeni kare görünmeli: {son:?}");
+    }
+
+    #[test]
+    fn her_foto_ve_film_kendi_katmaninda() {
+        let mut m = Motor::yeni(320, 180, Cikti::Rgba).unwrap();
+        let renkler: [[u8; 4]; 4] = [[230, 20, 20, 255], [20, 200, 20, 255], [20, 20, 230, 255], [220, 210, 20, 255]];
+        let taban = Foto::yeni(&foto::ornek_png()).unwrap();
+        let fotolar: Vec<Foto> = renkler
+            .iter()
+            .map(|r| Foto { katlar: taban.katlar.iter().map(|k| r.repeat(k.len() / 4)).collect(), ..taban.clone() })
+            .collect();
+        m.fotolar(&fotolar);
+        let filmler: Vec<Film> =
+            renkler.iter().map(|r| Film(r.repeat((film::EN * film::BOY * film::KARE) as usize))).collect();
+        m.filmler(&filmler);
+        let baskin = |p: [u8; 3]| [p[0] > 110, p[1] > 110, p[2] > 110];
+        for (i, r) in renkler.iter().enumerate() {
+            let mut h = harf();
+            h.ag = Bicimli { harf: '1', yazi: YaziTipi::Foto(i as u16), cizgi: false };
+            // Halkanın sağ kolu görüntünün ortasına gelir.
+            h.yer = Mat4::from_translation(Vec3::new(-3.6, 0.0, 0.0)) * Mat4::from_scale(Vec3::new(10.0, 10.0, 1.0));
+            h.renk = Vec3::splat(0.9);
+            let p = orta(&m.hemen(&[kare(vec![h])]).unwrap(), 320, 180);
+            assert_eq!(baskin(p), [r[0], r[1], r[2]].map(|k| k > 110), "foto {i}: {p:?}");
+            let mut k = kare(vec![]);
+            (k.duvar.renk, k.duvar.akis) = (Vec3::splat(0.2), [Vec3::splat(0.2); 2]);
+            let duz = orta(&m.hemen(&[k.clone()]).unwrap(), 320, 180);
+            k.duvar.film = Some(i as u16);
+            let p = orta(&m.hemen(&[k]).unwrap(), 320, 180);
+            let en_cok = |q: [u8; 3]| (0..3).max_by_key(|&j| q[j]).unwrap();
+            assert_eq!(en_cok(p), en_cok([r[0], r[1], r[2]]), "film {i}: {p:?} {duz:?}");
+        }
     }
 
     #[test]

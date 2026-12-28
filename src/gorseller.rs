@@ -1,14 +1,16 @@
 //! Sözlere göre görselleri seçer, Pixabay'den indirir, sahneye hazırlar.
 
 use crate::anahtar::Anahtarlar;
+use crate::cizim::film::{self, Film};
 use crate::cizim::{foto::Foto, nesne};
 use crate::modeller;
-use crate::pixabay::{Gorsel as Bulunan, Pixabay};
-use crate::sahne::gorsel::{Gorsel, Kaynak};
+use crate::pixabay::{Gorsel as Bulunan, Pixabay, Video};
+use crate::sahne::gorsel::{Gorsel, Kaynak, Sus};
 use crate::soz::{self, Kelime};
-use crate::yonetmen::{self, Secim};
+use crate::yonetmen::{self, Plan, Secim};
 use crate::sozluk;
 use anyhow::Result;
+use serde::{Serialize, de::DeserializeOwned};
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
@@ -23,11 +25,20 @@ const DENEME: usize = 6;
 pub struct Hazir {
     pub gorseller: Vec<Gorsel>,
     pub fotolar: Vec<Foto>,
+    /// Kelime sırası ve film sırası.
+    pub zeminler: Vec<(usize, u16)>,
+    pub filmler: Vec<Film>,
     /// Kullanıcıya iletilecek aksaklık.
     pub uyari: Option<String>,
 }
 
-fn oku<T: serde::de::DeserializeOwned>(y: &Path) -> Option<T> {
+impl Hazir {
+    pub fn sus(&self) -> Sus<'_> {
+        Sus { gorseller: &self.gorseller, zeminler: &self.zeminler }
+    }
+}
+
+fn oku<T: DeserializeOwned>(y: &Path) -> Option<T> {
     serde_json::from_slice(&std::fs::read(y).ok()?).ok()
 }
 
@@ -41,9 +52,9 @@ fn yaz(y: &Path, veri: &[u8]) {
 }
 
 /// Aynı sözler Claude'a bir kez sorulur.
-fn claude_sec(anahtar: &str, k: &[Kelime], kok: &Path) -> Result<Vec<Secim>> {
+fn claude_sec(anahtar: &str, k: &[Kelime], kok: &Path) -> Result<Plan> {
     let metin: String = k.iter().map(|k| format!("{} {}\n", k.satir, k.metin)).collect();
-    let y = kok.join(format!("secim-{}.json", modeller::ozet(metin.as_bytes())));
+    let y = kok.join(format!("plan-{}.json", modeller::ozet(metin.as_bytes())));
     if let Some(s) = oku(&y) {
         return Ok(s);
     }
@@ -52,31 +63,87 @@ fn claude_sec(anahtar: &str, k: &[Kelime], kok: &Path) -> Result<Vec<Secim>> {
     Ok(s)
 }
 
-fn ara(p: &Pixabay, sorgu: &str, tur: &str, kok: &Path) -> Result<Vec<Bulunan>> {
-    let y = kok.join(format!("ara-{}.json", modeller::ozet(format!("{sorgu}|{tur}").as_bytes())));
+/// Aramanın sonucu diskte tazeyse yeniden sorulmaz.
+fn sakla<T: Serialize + DeserializeOwned>(kok: &Path, ad: &str, sor: impl FnOnce() -> Result<Vec<T>>) -> Result<Vec<T>> {
+    let y = kok.join(format!("ara-{}.json", modeller::ozet(ad.as_bytes())));
     let yas = std::fs::metadata(&y).and_then(|m| m.modified()).ok().and_then(|z| SystemTime::now().duration_since(z).ok());
     if yas.is_some_and(|y| y < TAZE)
         && let Some(s) = oku(&y)
     {
         return Ok(s);
     }
-    let s = p.ara(sorgu, &[("image_type", tur), ("colors", "transparent"), ("per_page", "30")])?;
+    let s = sor()?;
     yaz(&y, &serde_json::to_vec(&s)?);
     Ok(s)
 }
 
-/// Etiketleri aranan nesneyi anan görseller; her video tohumuna göre başkasından başlar.
-fn sirala(mut b: Vec<Bulunan>, sorgu: &str, tohum: u64) -> Vec<Bulunan> {
-    let sozler: Vec<String> = sorgu.to_lowercase().split_whitespace().map(|s| s.trim_end_matches('s').to_string()).collect();
-    b.retain(|b| {
-        let e = b.tags.to_lowercase();
-        sozler.iter().all(|s| e.contains(s))
-    });
+fn ara(p: &Pixabay, sorgu: &str, kok: &Path) -> Result<Vec<Bulunan>> {
+    sakla(kok, &format!("{sorgu}|foto|60"), || {
+        p.ara(sorgu, &[("image_type", "photo"), ("colors", "transparent"), ("per_page", "60")])
+    })
+}
+
+/// Aranan yerin videolarından birini bulanık filme çevirir.
+fn film_bul(p: &Pixabay, sorgu: &str, kok: &Path, tohum: u64) -> Result<Option<Film>> {
+    let mut b: Vec<Video> = sakla(kok, &format!("{sorgu}|video"), || p.video_ara(sorgu))?;
+    b.retain(|b| !b.videos.tiny.url.is_empty());
     let ilk = b.len().min(5);
     if ilk > 0 {
         b[..ilk].rotate_left((tohum % ilk as u64) as usize);
     }
-    b
+    for b in b.iter().take(3) {
+        let y = kok.join(format!("{}.film", b.id));
+        if !y.exists() {
+            yaz(&y, &p.indir(&b.videos.tiny.url)?);
+        }
+        if let Ok(f) = Film::oku(&y) {
+            return Ok(Some(f));
+        }
+    }
+    Ok(None)
+}
+
+/// Bu etiketlerden biri varsa görsel gerçek bir fotoğraf değildir ya da nesnenin oyuncağıdır.
+const ISTENMEYEN: &[&str] = &[
+    "toy", "figurine", "miniature", "model", "doll", "plush", "teddy", "caricature", "cartoon", "comic", "funny", "humor",
+    "clipart", "clip art", "drawing", "illustration", "vector", "icon", "symbol", "logo", "emoji", "sticker", "sketch",
+    "render", "rendering", "3d", "diversity", "people", "collage", "set", "collection", "lego", "playmobil", "sculpture", "statue", "costume", "mask", "embroidered", "wallpapers",
+];
+
+/// Pixabay etiketleri önem sırasıyla verir: aranan nesne ilk sıralardaysa fotoğrafın konusu odur.
+/// Küçük puan iyidir; nesne geride kalıyorsa ya da istenmeyen etiket varsa görsel elenir.
+fn puan(tags: &str, sorgu: &str) -> Option<usize> {
+    let sade = |s: &str| s.to_lowercase().replace('-', " ").split_whitespace().map(|s| s.trim_end_matches('s').to_string()).collect::<Vec<_>>();
+    let etiketler: Vec<Vec<String>> = tags.split(',').map(sade).collect();
+    let aranan = sade(sorgu);
+    if etiketler.iter().any(|e| {
+        let e = e.join(" ");
+        ISTENMEYEN.iter().any(|i| {
+            let i = sade(i).join(" ");
+            format!(" {e} ").contains(&format!(" {i} ")) && !aranan.contains(&i)
+        })
+    }) {
+        return None;
+    }
+    // Etiket nesnenin tam adıysa öne geçer; adın sözleri ayrı etiketlere de dağılmış olabilir.
+    let tam = etiketler.iter().position(|e| *e == aranan);
+    let dagilmis = || {
+        let y: Option<Vec<usize>> = aranan.iter().map(|a| etiketler.iter().position(|e| e.contains(a))).collect();
+        y.and_then(|y| y.into_iter().max()).map(|y| y + 1)
+    };
+    tam.or_else(dagilmis).filter(|y| *y <= 2)
+}
+
+/// En uygun görseller önde; her video tohumuna göre aralarından başkasıyla başlar.
+fn sirala(b: Vec<Bulunan>, sorgu: &str, tohum: u64) -> Vec<Bulunan> {
+    let mut p: Vec<(usize, Bulunan)> = b.into_iter().filter_map(|b| Some((puan(&b.tags, sorgu)?, b))).collect();
+    p.sort_by_key(|p| p.0);
+    let sinir = p.first().map_or(0, |p| p.0 + 1);
+    let ilk = p.iter().filter(|x| x.0 <= sinir).count().min(4);
+    if ilk > 0 {
+        p[..ilk].rotate_left((tohum % ilk as u64) as usize);
+    }
+    p.into_iter().map(|p| p.1).collect()
 }
 
 fn indir(p: &Pixabay, b: &Bulunan, kok: &Path) -> Result<Vec<u8>> {
@@ -89,13 +156,13 @@ fn indir(p: &Pixabay, b: &Bulunan, kok: &Path) -> Result<Vec<u8>> {
     Ok(v)
 }
 
-/// Önce fotoğraf, sonra çizim; önce tam ad, sonra genel ad denenir.
+/// Önce tam ad, sonra genel ad denenir. Çizimler oyuncak gibi durduğundan yalnız fotoğraf aranır.
 fn foto_bul(p: &Pixabay, s: &Secim, kok: &Path, tohum: u64) -> Result<Option<Foto>> {
-    for (sorgu, tur) in [(&s.arama, "photo"), (&s.yedek, "photo"), (&s.arama, "all"), (&s.yedek, "all")] {
+    for sorgu in [&s.arama, &s.yedek] {
         if sorgu.trim().is_empty() {
             continue;
         }
-        for b in sirala(ara(p, sorgu, tur, kok)?, sorgu, tohum).iter().take(DENEME) {
+        for b in sirala(ara(p, sorgu, kok)?, sorgu, tohum).iter().take(DENEME) {
             if let Ok(f) = indir(p, b, kok).and_then(|v| Foto::yeni(&v)) {
                 return Ok(Some(f));
             }
@@ -108,7 +175,7 @@ pub fn hazirla(sozler: &str, a: &Anahtarlar, kok: &Path, tohum: u64, ilerleme: &
     let k = soz::coz(sozler);
     let mut h = Hazir::default();
     ilerleme(0.0);
-    let secimler = match &a.claude {
+    let Plan { secimler, zeminler } = match &a.claude {
         Some(c) if !k.is_empty() => claude_sec(c, &k, kok).unwrap_or_else(|e| {
             h.uyari = Some(e.to_string());
             sozluk::sec(&k)
@@ -147,7 +214,30 @@ pub fn hazirla(sozler: &str, a: &Anahtarlar, kok: &Path, tohum: u64, ilerleme: &
                 });
             }
         });
-        h.uyari = h.uyari.take().or(hata.into_inner().unwrap());
+        let hata = hata.into_inner().unwrap();
+        if hata.is_none() {
+            let mut adlar: Vec<&str> = Vec::new();
+            for z in &zeminler {
+                if adlar.len() < film::EN_COK && !adlar.contains(&z.arama.as_str()) {
+                    adlar.push(&z.arama);
+                }
+            }
+            // Film bulunamazsa zemin kendi renginde kalır.
+            let bulunan: Vec<Option<Film>> = std::thread::scope(|k| {
+                let isler: Vec<_> =
+                    adlar.iter().map(|ad| k.spawn(|| film_bul(&p, ad, kok, tohum).ok().flatten())).collect();
+                isler.into_iter().map(|i| i.join().unwrap_or(None)).collect()
+            });
+            for (ad, f) in adlar.iter().zip(bulunan) {
+                if let Some(f) = f {
+                    let no = h.filmler.len() as u16;
+                    h.filmler.push(f);
+                    h.zeminler.extend(zeminler.iter().filter(|z| z.arama == *ad).map(|z| (z.kelime, no)));
+                }
+            }
+            h.zeminler.sort();
+        }
+        h.uyari = h.uyari.take().or(hata);
     }
     let mut kaynaklar = Vec::new();
     for (s, f) in farkli.iter().zip(bulunan) {
@@ -157,7 +247,9 @@ pub fn hazirla(sozler: &str, a: &Anahtarlar, kok: &Path, tohum: u64, ilerleme: &
                 let f = h.fotolar.last().unwrap();
                 Some((Kaynak::Foto(h.fotolar.len() as u16 - 1), f.boyut))
             }
-            None => sozluk::siluet(&s.arama)
+            // Sözün kendisi sözlükteyse siluet bellidir; değilse aranan ada bakılır.
+            None => sozluk::kelime_silueti(&soz::sade(&k[s.kelime].metin))
+                .or_else(|| sozluk::siluet(&s.arama))
                 .or_else(|| sozluk::siluet(&s.yedek))
                 .and_then(nesne::no)
                 .map(|n| (Kaynak::Siluet(n), nesne::boyut(n))),
@@ -190,9 +282,24 @@ mod testler {
 
     #[test]
     fn etiketi_uymayan_elenir() {
+        assert_eq!(puan("wolf, canine, animal", "wolf"), Some(0));
+        assert_eq!(puan("canine, wolf, gray-wolf", "wolf"), Some(1));
+        assert_eq!(puan("police, police-car, vintage", "police car"), Some(1));
+        assert_eq!(puan("car, police, sheriff", "police cars"), Some(2));
+        for (t, s) in [
+            ("bag, handbag, tote, felt, wolf", "wolf"),
+            ("police, police-car, toy-car", "police car"),
+            ("police, police-car, figurine", "police car"),
+            ("washing-machine, appliance, laundry, drum", "drum"),
+            ("car, road", "police car"),
+        ] {
+            assert_eq!(puan(t, s), None, "{t}");
+        }
+        assert_eq!(puan("toy, teddy-bear", "toy"), None);
         let b = |id, tags: &str| Bulunan { id, tur: "photo".into(), tags: tags.into(), adres: String::new(), buyuk: String::new() };
-        let l = vec![b(1, "flower, red"), b(2, "Police, Car"), b(3, "car, police, usa"), b(4, "car")];
-        let n = |t| sirala(l.clone(), "police cars", t).iter().map(|b| b.id).collect::<Vec<_>>();
+        let l = vec![b(1, "a, b, c, wolf"), b(2, "wolf, animal"), b(3, "animal, wolf"), b(4, "bag")];
+        let n = |t| sirala(l.clone(), "wolf", t).iter().map(|b| b.id).collect::<Vec<_>>();
         assert_eq!((n(0), n(1)), (vec![2, 3], vec![3, 2]));
+        assert!(sirala(vec![], "wolf", 3).is_empty());
     }
 }

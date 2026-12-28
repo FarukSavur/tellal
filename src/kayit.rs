@@ -1,6 +1,7 @@
 //! Kurguyu şarkının sesiyle birlikte video dosyasına yazar.
 
 use crate::cizim::kare::Kare;
+use crate::cizim::film::Film;
 use crate::cizim::foto::Foto;
 use crate::cizim::motor::{Cikti, Motor};
 use crate::sahne::{Bicim, Kurgu};
@@ -86,6 +87,7 @@ fn kodlayici(en: u32, boy: u32) -> Vec<&'static str> {
 pub struct Istek<'a> {
     pub kurgu: &'a Kurgu,
     pub fotolar: &'a [Foto],
+    pub filmler: &'a [Film],
     pub sarki: &'a Path,
     pub boyut: (u32, u32),
     pub klasor: &'a Path,
@@ -125,6 +127,7 @@ pub fn kaydet(i: &Istek, ilerleme: &mut dyn FnMut(f32) -> bool) -> Result<PathBu
     let yarim = Yarim(yarim_yol(i.klasor, std::process::id()));
     let mut motor = Motor::yeni(en, boy, Cikti::Nv12)?;
     motor.fotolar(i.fotolar);
+    motor.filmler(i.filmler);
     let (bas, son) = i.aralik;
     let adet = ((son - bas) * FPS as f32).round().max(1.0) as usize;
     let sure = adet as f32 / FPS as f32;
@@ -246,9 +249,9 @@ mod testler {
         let g = tempfile::tempdir().unwrap();
         let sarki = ses(g.path());
         for (b, boyut) in [(Bicim::Yatay, (640, 360)), (Bicim::Dikey, (360, 640))] {
-            let k = sahne::kur(&[], &[(0.5, 1.0)], 3.0, b, 1, &Baslik::default(), &[]);
+            let k = sahne::kur(&[], &[(0.5, 1.0)], 3.0, b, 1, &Baslik::default(), Default::default());
             let kl = g.path().join(format!("{b:?}"));
-            let i = Istek { kurgu: &k, fotolar: &[], sarki: &sarki, boyut, klasor: &kl, ad: "Bir/ Şarkı", aralik: (0.0, 1.0) };
+            let i = Istek { kurgu: &k, fotolar: &[], filmler: &[], sarki: &sarki, boyut, klasor: &kl, ad: "Bir/ Şarkı", aralik: (0.0, 1.0) };
             let bir = kaydet(&i, &mut |_| true).unwrap();
             let iki = kaydet(&i, &mut |_| true).unwrap();
             assert_eq!(bir, kl.join("Bir Şarkı.mp4"));
@@ -269,9 +272,9 @@ mod testler {
     fn durdurulan_ve_bozuk_kayit_iz_birakmaz() {
         let g = tempfile::tempdir().unwrap();
         let sarki = ses(g.path());
-        let k = sahne::kur(&[], &[], 3.0, Bicim::Yatay, 1, &Baslik::default(), &[]);
+        let k = sahne::kur(&[], &[], 3.0, Bicim::Yatay, 1, &Baslik::default(), Default::default());
         let kl = g.path().join("v");
-        let mut i = Istek { kurgu: &k, fotolar: &[], sarki: &sarki, boyut: (320, 180), klasor: &kl, ad: "a", aralik: (0.0, 2.0) };
+        let mut i = Istek { kurgu: &k, fotolar: &[], filmler: &[], sarki: &sarki, boyut: (320, 180), klasor: &kl, ad: "a", aralik: (0.0, 2.0) };
         assert!(kaydet(&i, &mut |_| false).is_err());
         let yok = g.path().join("yok.mp3");
         i.sarki = &yok;

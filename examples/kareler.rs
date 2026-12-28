@@ -29,8 +29,8 @@ fn main() -> anyhow::Result<()> {
         }
         Err(_) => Default::default(),
     };
-    eprintln!("{} görsel, {} fotoğraf, {:?}", g.gorseller.len(), g.fotolar.len(), g.uyari);
-    let k = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, b, a_tohum, &baslik, &g.gorseller);
+    eprintln!("{} görsel, {} fotoğraf, {:?} film, {:?}", g.gorseller.len(), g.fotolar.len(), g.zeminler, g.uyari);
+    let k = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, b, a_tohum, &baslik, g.sus());
     if a[4] == "liste" {
         for s in &k.sahneler {
             let ad = format!("{:?}", s.tur);
@@ -45,6 +45,7 @@ fn main() -> anyhow::Result<()> {
         let i = tellal::kayit::Istek {
             kurgu: &k,
             fotolar: &g.fotolar,
+            filmler: &g.filmler,
             sarki: a[3].as_ref(),
             boyut: tellal::kayit::boyut(b, tellal::kayit::Kalite::K1080),
             klasor: a[5].as_ref(),
@@ -57,6 +58,7 @@ fn main() -> anyhow::Result<()> {
     let (sutun, anlar) = (a[4].parse::<usize>()?, &a[5..]);
     let mut m = Motor::yeni(en, boy, Cikti::Rgba)?;
     m.fotolar(&g.fotolar);
+    m.filmler(&g.filmler);
     let mut f = Command::new("ffmpeg")
         .args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s"])
         .arg(format!("{en}x{boy}"))

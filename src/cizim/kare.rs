@@ -17,7 +17,7 @@ pub enum YaziTipi {
     Anton,
     /// `cizim::nesne` listesindeki siluet; `harf` kısmını seçer.
     Nesne(u16),
-    /// Motora verilen fotoğrafların sırası. `cizgi` fotoğrafı tek renge indirir.
+    /// Motora verilen fotoğrafların sırası.
     Foto(u16),
     /// Köşeleri yuvarlak levha; eni ve boyu onda bir birimle. `harf` konuşma balonunun
     /// kuyruğunu seçer: 's' solda, 'g' sağda.
@@ -60,6 +60,9 @@ pub struct Duvar {
     /// Zeminde ağır ağır karışan iki renk; duvarla aynıysa zemin düzdür.
     pub akis: [Vec3; 2],
     pub onceki_akis: [Vec3; 2],
+    /// Zeminde oynayan filmin motora verilen sırası.
+    pub film: Option<u16>,
+    pub onceki_film: Option<u16>,
     /// 0 düz, 1 şerit, 2 ızgara, 3 halka.
     pub desen: u32,
     pub faz: f32,

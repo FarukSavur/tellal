@@ -146,7 +146,7 @@ impl Kurgu {
 
         let onceki = if no > 0 { &self.sahneler[no - 1] } else { s };
         let gecis = ic((t - s.bas) / 0.55);
-        let ayni = onceki.palet == s.palet && onceki.akar == s.akar;
+        let ayni = onceki.palet == s.palet && onceki.akar == s.akar && onceki.zemin == s.zemin;
         let akis = |s: &Sahne| {
             let p = &PALETLER[s.palet];
             if s.akar { p.akis.map(renk) } else { [renk(p.duvar); 2] }
@@ -157,7 +157,9 @@ impl Kurgu {
             gecis: if ayni { 1.0 } else { gir(gecis * 0.7 + 0.3 * gecis) },
             akis: akis(s),
             onceki_akis: akis(onceki),
-            desen: if s.akar { 0 } else { palet.desen },
+            film: s.zemin,
+            onceki_film: onceki.zemin,
+            desen: if s.akar || s.zemin.is_some() { 0 } else { palet.desen },
             faz: t,
             z: onceki.duvar_z() + (s.duvar_z() - onceki.duvar_z()) * yumusak(gecis),
         };

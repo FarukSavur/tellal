@@ -10,12 +10,14 @@ struct Genel {
     efekt: vec4f,    // parlama, renk kayması, karartma, -
     akis: array<vec4f, 4>,  // zemin renkleri, önceki zeminin renkleri
     siren: vec4f,    // kırmızı, mavi
+    film: vec4f,     // ilk katman ve önceki zeminin ilk katmanı (-1 yok), kare, -
 }
 @group(0) @binding(0) var<uniform> g: Genel;
 @group(0) @binding(1) var golge_t: texture_depth_2d;
 @group(0) @binding(2) var golge_s: sampler_comparison;
 @group(0) @binding(3) var foto_t: texture_2d_array<f32>;
 @group(0) @binding(4) var foto_s: sampler;
+@group(0) @binding(5) var film_t: texture_2d_array<f32>;
 
 fn golge(p: vec3f) -> f32 {
     let q = g.isik_vp * vec4f(p, 1.0);
@@ -73,8 +75,8 @@ struct HarfC {
     @location(3) bulanik: f32,
     @location(4) on: f32,
     @location(5) uv: vec2f,
-    // Fotoğrafın sırası (0 yok), tek renge indirme.
-    @location(6) @interpolate(flat) foto: vec2f,
+    // Fotoğrafın sırası (0 yok).
+    @location(6) @interpolate(flat) foto: f32,
 }
 @vertex fn harf_k(v: HarfG) -> HarfC {
     let m = mat4x4f(v.a, v.b, v.c, v.d);
@@ -90,7 +92,7 @@ struct HarfC {
     c.on = abs(v.yon.z);
     c.uv = vec2f(v.yer.x + 0.5, 0.5 - v.yer.y);
     // Yalnız ön yüz fotoğraflıdır.
-    c.foto = vec2f(select(0.0, v.ek.y, v.yon.z > 0.5), v.ek.z);
+    c.foto = select(0.0, v.ek.y, v.yon.z > 0.5);
     return c;
 }
 @fragment fn harf_p(c: HarfC) -> @location(0) vec4f {
@@ -108,19 +110,29 @@ struct HarfC {
     let kenar = pow(1.0 - max(dot(n, bakis), 0.0), 3.0) * 0.18;
     let isik = max(c.renk.a, 0.0);
     var govde = c.renk.rgb;
-    let f = textureSample(foto_t, foto_s, c.uv, u32(max(c.foto.x - 1.0, 0.0) + 0.5)).rgb;
-    if c.foto.x > 0.5 {
-        let y = dot(f, vec3f(0.2126, 0.7152, 0.0722));
-        // Koyular siyaha, ortalar vurgu rengine, açıklar beyaza gider.
-        let tek = mix(c.renk.rgb * smoothstep(0.0, 0.30, y), vec3f(0.95), smoothstep(0.30, 0.85, y));
-        govde = mix(f, tek, c.foto.y);
-    }
+    let f = textureSample(foto_t, foto_s, c.uv, u32(max(c.foto - 1.0, 0.0))).rgb;
+    if c.foto > 0.5 { govde = f; }
     let r = govde * (mix(yan, on, c.on) + isik) + vec3f(parlak + kenar * (1.0 - c.on))
         + (govde * 0.8 + 0.12) * siren(c.dunya, n);
     return vec4f(r, c.bulanik);
 }
 @vertex fn golge_k(v: HarfG) -> @builtin(position) vec4f {
     return g.isik_vp * mat4x4f(v.a, v.b, v.c, v.d) * vec4f(v.yer, 1.0);
+}
+
+// Bulanık filmi zeminin rengine boyar: yazı her filmde aynı kolaylıkla okunur.
+fn filmli(renk: vec3f, taban: f32, uv: vec2f) -> vec3f {
+    if taban < -0.5 { return renk; }
+    let en = min(g.ek.z / (16.0 / 9.0), 1.0);
+    let q = 0.5 + (uv - 0.5) * vec2f(en, 1.0) * 0.94;
+    let k = floor(g.film.z);
+    let a = textureSampleLevel(film_t, foto_s, q, i32(taban + k), 0.0).rgb;
+    let b = textureSampleLevel(film_t, foto_s, q, i32(taban + min(k + 1.0, 47.0)), 0.0).rgb;
+    let v = mix(a, b, g.film.z - k);
+    let l = sqrt(dot(v, vec3f(0.21, 0.72, 0.07)));
+    // Açık zeminde yazı koyudur; film zemini karartmaz.
+    let acik = smoothstep(0.04, 0.25, dot(renk, vec3f(0.21, 0.72, 0.07)));
+    return mix(renk * mix(0.30 + 1.35 * l, 0.78 + 0.5 * l, acik), v * 0.8, mix(0.38, 0.14, acik));
 }
 
 // ---- duvar
@@ -151,8 +163,8 @@ struct Tam {
     let w = smoothstep(vec2f(0.12), vec2f(0.88), vec2f(
         gurultu(u * 1.3 + e * 1.5 + vec2f(f * 0.07, 0.0)),
         gurultu(u * 1.1 - e * 1.3 + vec2f(20.0, f * 0.06))));
-    let simdi = mix(mix(g.renk.rgb, g.akis[0].rgb, w.x), g.akis[1].rgb, w.y * 0.8);
-    let once = mix(mix(g.onceki.rgb, g.akis[2].rgb, w.x), g.akis[3].rgb, w.y * 0.8);
+    let simdi = filmli(mix(mix(g.renk.rgb, g.akis[0].rgb, w.x), g.akis[1].rgb, w.y * 0.8), g.film.x, c.uv);
+    let once = filmli(mix(mix(g.onceki.rgb, g.akis[2].rgb, w.x), g.akis[3].rgb, w.y * 0.8), g.film.y, c.uv);
     var r = mix(once, simdi, select(yeni, 1.0, g.renk.a >= 1.0));
     let d = u32(g.onceki.a + 0.5);
     var m = 0.0;
