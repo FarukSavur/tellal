@@ -40,6 +40,8 @@ metinler! {
     sozler: "Şarkı sözleri", "Lyrics";
     sozler_ipucu: "Sözleri buraya yapıştır.\n\nSatırları şarkıdaki gibi böl. Nakaratı her söylenişinde yeniden yaz.\nGeri vokalleri (parantez içine) al.",
         "Paste the lyrics here.\n\nBreak lines the way they are sung. Repeat the chorus each time it is sung.\nPut backing vocals (in parentheses).";
+    ayiklandi: "Bölüm adları temizlendi, tekrarlar açıldı", "Section names removed, repeats written out";
+    geri_al: "Geri al", "Undo";
     dosyadan: "Dosyadan aç", "Open from file";
     bicim: "Biçim", "Format";
     yatay: "Yatay", "Landscape";

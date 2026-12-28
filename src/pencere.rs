@@ -356,6 +356,12 @@ impl Pencere {
                 p.tazele();
             }
         });
+        let z = Rc::downgrade(&p);
+        p.sozler.buffer().connect_paste_done(move |_, _| {
+            if let Some(p) = z.upgrade() {
+                p.sozleri_ayikla();
+            }
+        });
         let birakma = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
         let (z, k) = (Rc::downgrade(&p), p.kok.downgrade());
         birakma.connect_drop(move |_, deger, _, _| {
@@ -408,6 +414,30 @@ impl Pencere {
         b.text(&b.start_iter(), &b.end_iter(), false).to_string()
     }
 
+    fn sozleri_koy(&self, s: &str) {
+        self.sozler.buffer().set_text(s);
+        self.sozleri_ayikla();
+    }
+
+    /// Bölüm adlarını ve tekrar yazılarını kutudan temizler; geri alınabilir.
+    pub fn sozleri_ayikla(&self) {
+        let eski = self.soz_metni();
+        let yeni = soz::ayikla(&eski);
+        let ayni = |a: &str, b: &str| a.split_whitespace().eq(b.split_whitespace());
+        // Her şey silinecekse ya da yalnız boşluk değişecekse dokunulmaz.
+        if yeni.is_empty() || ayni(&eski, &yeni) {
+            return;
+        }
+        let b = self.sozler.buffer();
+        b.begin_user_action();
+        b.delete(&mut b.start_iter(), &mut b.end_iter());
+        b.insert(&mut b.start_iter(), &yeni);
+        b.end_user_action();
+        let t = adw::Toast::builder().title(metin().ayiklandi).button_label(metin().geri_al).build();
+        t.connect_button_clicked(move |_| b.undo());
+        self.bildiri.add_toast(t);
+    }
+
     fn tazele(&self) {
         let hazir = self.sarki.borrow().is_some() && !soz::coz(&self.soz_metni()).is_empty();
         self.yap.set_sensitive(hazir);
@@ -423,7 +453,7 @@ impl Pencere {
         for y in dosyalar {
             if metin_mi(y) {
                 match std::fs::read(y) {
-                    Ok(v) => self.sozler.buffer().set_text(&soz::yazi(&v)),
+                    Ok(v) => self.sozleri_koy(&soz::yazi(&v)),
                     Err(_) => self.bildiri.add_toast(adw::Toast::new(metin().okunamadi)),
                 }
                 continue;
@@ -438,7 +468,7 @@ impl Pencere {
             if self.sozler.buffer().char_count() == 0
                 && let Some(s) = ses::hazir_sozler(y)
             {
-                self.sozler.buffer().set_text(&s);
+                self.sozleri_koy(&s);
             }
         }
         self.tazele();

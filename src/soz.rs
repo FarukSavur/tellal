@@ -34,6 +34,105 @@ fn temizle(s: &str) -> String {
     cikti + kalan
 }
 
+/// Satır tek başına bir bölüm adı mı (`Nakarat:`, `Verse 2`)?
+fn bolum_adi(s: &str) -> bool {
+    // Şarkı sözü olamayacak adlar tek başına da başlıktır; ötekiler sayı ya da iki nokta ister.
+    const KESIN: [&str; 14] = [
+        "nakarat", "ön nakarat", "ara nakarat", "son nakarat", "köprü", "verse", "chorus", "pre-chorus", "pre chorus",
+        "post-chorus", "bridge", "intro", "outro", "hook",
+    ];
+    const SUPHELI: [&str; 10] =
+        ["giriş", "çıkış", "kıta", "bölüm", "söz", "solo", "ara", "final", "refrain", "interlude"];
+    let k = kucult(s);
+    let isaretli = k.contains(':') || k.chars().any(|h| h.is_ascii_digit());
+    let ad = k.trim_matches(|h: char| !h.is_alphabetic());
+    KESIN.contains(&ad) || isaretli && SUPHELI.contains(&ad)
+}
+
+/// `x2`, `2x`, `(2 kez)` gibi tekrar yazısının sayısı.
+fn tekrar(s: &str) -> Option<usize> {
+    let k = kucult(s.trim_matches(|h: char| "()[]{}*. ".contains(h))).replace('×', "x");
+    let n = k
+        .strip_prefix('x')
+        .or_else(|| ["x", "kez", "kere", "defa"].iter().find_map(|e| k.strip_suffix(e)))?;
+    n.trim().parse().ok().filter(|n| (2..=8).contains(n))
+}
+
+/// Satırın sonundaki tekrar yazısını ayırır.
+fn tekrari_ayir(s: &str) -> (&str, usize) {
+    let s = s.trim();
+    // `(2 kez)` iki, `x2` tek parçadır; uzun olan önce denenir.
+    let sinirlar: Vec<usize> = s.char_indices().filter(|(_, h)| h.is_whitespace() || "([".contains(*h)).map(|(i, _)| i).collect();
+    for i in sinirlar.iter().rev().take(3).rev().copied().chain((s.len() < 10).then_some(0)) {
+        if let Some(n) = tekrar(&s[i..]) {
+            return (s[..i].trim_end(), n);
+        }
+    }
+    (s, 1)
+}
+
+/// Yalnız şarkının sözleri kalır: köşeli parantezler, bölüm adları ve zaman etiketleri
+/// silinir, `x2` gibi tekrarlar açık yazılır.
+pub fn ayikla(sozler: &str) -> String {
+    let mut cikti: Vec<String> = Vec::new();
+    // Kıtanın başladığı yer ve başlığının istediği tekrar.
+    let (mut bas, mut kat) = (0, 1);
+    let bitir = |cikti: &mut Vec<String>, bas: usize, kat: usize| {
+        let kita = cikti[bas..].to_vec();
+        for _ in 1..kat {
+            cikti.extend(kita.iter().cloned());
+        }
+    };
+    for s in temizle(sozler).lines() {
+        let s = s.trim();
+        let ic = s.strip_prefix('[').and_then(|s| s.strip_suffix(']')).filter(|i| !i.contains('['));
+        let (mut govde, n) = tekrari_ayir(ic.unwrap_or(s));
+        if let (None, Some((ad, kalan))) = (ic, govde.split_once(':'))
+            && !kalan.trim().is_empty()
+            && bolum_adi(&format!("{ad}:"))
+        {
+            // `Verse 1: Biri` söyleyenin adıdır, `Nakarat: duy beni` sözdür.
+            let numarali = ad.chars().any(|h| h.is_ascii_digit());
+            govde = if numarali { ad } else { kalan.trim() };
+        }
+        if (s.is_empty() || ic.is_some() || bolum_adi(govde)) && !(ic.is_some() && govde.is_empty()) {
+            bitir(&mut cikti, bas, kat);
+            // Başlık silinse de kıtaların arası açık kalır.
+            if cikti.last().is_some_and(|s| !s.is_empty()) {
+                cikti.push(String::new());
+            }
+            (bas, kat) = (cikti.len(), if s.is_empty() { 1 } else { n });
+            continue;
+        }
+        if govde.is_empty() {
+            // Kendi satırındaki `x2` üstündeki kıtayı yineler.
+            if n > 1 {
+                if bas == cikti.len() && bas > 0 {
+                    bas = cikti[..bas - 1].iter().rposition(String::is_empty).map_or(0, |i| i + 1);
+                    cikti.pop();
+                }
+                bitir(&mut cikti, bas, n);
+                bas = cikti.len();
+            }
+            continue;
+        }
+        let mut soz = String::new();
+        let mut kalan = govde;
+        while let Some(a) = kalan.find('[') {
+            let Some(k) = kalan[a..].find(']') else { break };
+            soz.push_str(&kalan[..a]);
+            kalan = &kalan[a + k + 1..];
+        }
+        soz.push_str(kalan);
+        let soz = soz.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !soz.is_empty() {
+            cikti.extend(vec![soz; n]);
+        }
+    }
+    bitir(&mut cikti, bas, kat);
+    cikti.join("\n").trim().into()
+}
+
 /// Sözleri kelimelere ayırır. Köşeli parantezli başlıklar (`[Nakarat]`) atlanır.
 pub fn coz(sozler: &str) -> Vec<Kelime> {
     let mut kelimeler = Vec::new();
@@ -203,6 +302,26 @@ mod testler {
         assert_eq!(m("dag\u{306} i\u{307}ş I\u{307}ş"), ["dağ", "iş", "İş"]);
         assert_eq!(yazi(&[0xfe, 0xf0, 0xfd, 0xdd, b'\r', b'\n', b'a']), "şğıİ\na");
         assert_eq!(yazi("\u{feff}şğ".as_bytes()), "şğ");
+    }
+
+    #[test]
+    fn yalniz_sozler_kalir() {
+        assert_eq!(
+            ayikla("[Verse 1: Biri]\nGece iner\nYol uzar x2\n\nNakarat:\nDuy beni (duy beni)\n[00:12.5]Gel [fısıltı] artık (2 kez)\n\n2. Kıta\nSon söz"),
+            "Gece iner\nYol uzar\nYol uzar\n\nDuy beni (duy beni)\nGel artık\nGel artık\n\nSon söz"
+        );
+        assert_eq!(ayikla("Verse 1: Biri\nz\nNakarat: duy beni"), "z\nduy beni");
+        // Başlıktaki ve kendi satırındaki tekrar bütün kıtayı yineler.
+        assert_eq!(ayikla("[Nakarat x2]\na\nb\n\nc"), "a\nb\na\nb\n\nc");
+        assert_eq!(ayikla("z\n\na\nb\n(x2)\n\nc"), "z\n\na\nb\na\nb\n\nc");
+        assert_eq!(ayikla("z\n\na\nb\n\n2x\nc"), "z\n\na\nb\na\nb\nc");
+        // Söz olan satırlara dokunulmaz.
+        for s in ["Nakarat gibi döner dilimde", "Giriş", "Solo", "Saat 2", "x", "Bu köprü yıkılır", "Mix 2 kere"] {
+            assert_eq!(ayikla(s), if s == "Mix 2 kere" { "Mix\nMix" } else { s });
+        }
+        let t = ayikla("[Nakarat x2]\na\n\nIntro\nb (3x)");
+        assert_eq!(ayikla(&t), t);
+        assert_eq!(ayikla("[Nakarat]\n\n[Solo]"), "");
     }
 
     #[test]

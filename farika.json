@@ -1,7 +1,7 @@
 {
   "kimlik": "tellal",
   "ad": "Tellal",
-  "surum": "0.1.0",
+  "surum": "0.1.1",
   "program": "tellal",
   "uygulama_kimligi": "io.tellal.Tellal",
   "renk": ["#ffc02e", "#c4202c"],
@@ -30,8 +30,8 @@
     ]
   },
   "yenilikler": {
-    "tr": ["İlk sürüm."],
-    "en": ["First release."]
+    "tr": ["Yapıştırılan sözlerden [Nakarat], Verse 1 gibi bölüm adları silinir.", "x2 gibi tekrar yazıları açılır, satır gerçekten iki kez yazılır."],
+    "en": ["Section names such as [Chorus] or Verse 1 are removed from pasted lyrics.", "Repeat marks such as x2 are written out as repeated lines."]
   },
   "ekran": { "tr": "docs/ekran.png", "en": "docs/ekran-en.png" },
   "acikken": {
