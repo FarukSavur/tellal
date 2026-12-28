@@ -1,0 +1,14 @@
+# Sürüm etiketi gönderilince paketi derler, imzalar ve yayımlar.
+name: Yayın
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  paket:
+    permissions:
+      contents: write
+    uses: FarukSavur/farika/.github/workflows/paket.yml@main
+    secrets:
+      FARIKA_ANAHTAR: ${{ secrets.FARIKA_ANAHTAR }}

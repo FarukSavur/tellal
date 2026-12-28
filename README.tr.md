@@ -10,6 +10,8 @@
 
 [English](README.md) | Türkçe
 
+<img src="docs/sahneler.jpg" width="860" alt="Tellal videosundan altı sahne: yanan kelimeler, kameranın yanından geçen bir kelime, dizilen bloklar ve cam gibi kırılan sahne">
+
 </div>
 
 ## Ne yapar
@@ -22,6 +24,8 @@
 - **Karıştır:** aynı şarkıyı başka sahneler ve renklerle yeniden yapar.
 
 Videolar `Videolar/Tellal` klasörüne kaydedilir.
+
+<img src="docs/ekran.png" width="640" alt="Tellal penceresi: solda sözler, sağda şarkı, biçim ve kalite">
 
 ## Gerekenler
 
@@ -38,6 +42,8 @@ Videolar `Videolar/Tellal` klasörüne kaydedilir.
 `~/.local/share/tellal/araclar/whisper-cli` ve bir Whisper modeli varsa bulunan yerler onunla da sınanır; yoksa bu adım atlanır.
 
 ## Kurulum
+
+[Farika](https://github.com/FarukSavur/farika) ile tek tıkla kur ya da kaynaktan derle:
 
 ```bash
 ./kur.sh

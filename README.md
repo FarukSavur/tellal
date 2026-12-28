@@ -10,6 +10,8 @@ Drop the song, paste the lyrics, press *Make the video*. Written in Rust with GT
 
 English | [Türkçe](README.tr.md)
 
+<img src="docs/sahneler.jpg" width="860" alt="Six scenes from a Tellal video: burning words, a word flying past the camera, stacked blocks and a scene shattering like glass">
+
 </div>
 
 ## What it does
@@ -22,6 +24,8 @@ English | [Türkçe](README.tr.md)
 - **Shuffle:** remakes the same song with other scenes and colors.
 
 Videos are saved in `Tellal` inside your videos folder.
+
+<img src="docs/ekran-en.png" width="640" alt="The Tellal window: lyrics on the left, song, format and quality on the right">
 
 ## Requirements
 
@@ -38,6 +42,8 @@ Listening models are downloaded for the first video. The alignment model is for 
 If `~/.local/share/tellal/araclar/whisper-cli` and a Whisper model exist, the timing is also checked with them; otherwise that step is skipped.
 
 ## Install
+
+Install it in one click with [Farika](https://github.com/FarukSavur/farika), or build it from source:
 
 ```bash
 ./kur.sh

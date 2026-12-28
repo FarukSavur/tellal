@@ -1,0 +1,44 @@
+{
+  "kimlik": "tellal",
+  "ad": "Tellal",
+  "surum": "0.1.0",
+  "program": "tellal",
+  "uygulama_kimligi": "io.tellal.Tellal",
+  "renk": ["#ffc02e", "#c4202c"],
+  "ozet": {
+    "tr": "Şarkıdan ve sözlerinden 3B sözlü video yapar.",
+    "en": "Turns a song and its lyrics into a 3D lyric video."
+  },
+  "aciklama": {
+    "tr": "Şarkıyı bırak, sözleri yapıştır, düğmeye bas. Tellal her kelimenin söylendiği anı bulur ve sözleri müzikle birlikte canlandırır. Zamanlama Türkçe sözler içindir. Vulkan destekli ekran kartı ve yaklaşık 5 GB boş bellek ister; ilk videoda yaklaşık 570 MB model iner.",
+    "en": "Drop a song, paste the lyrics, press the button. Tellal finds the moment each word is sung and animates the lyrics with the music. Timing works for Turkish lyrics. It needs a graphics card with Vulkan and about 5 GB of free memory; the first video downloads about 570 MB of models."
+  },
+  "ozellikler": {
+    "tr": [
+      "Sözlerin zamanını kendi bulur; her şey bilgisayarında çalışır.",
+      "Kelimeler dev boyda girip uzaklaşır, çarpışır, düşer; sahne cam gibi kırılır.",
+      "Nakaratı tanır, her seferinde biraz daha güçlü gösterir.",
+      "Yatay veya dikey, 4K veya 1080p, saniyede 60 kare.",
+      "Karıştır düğmesi aynı şarkıyı başka sahne ve renklerle yeniden yapar."
+    ],
+    "en": [
+      "Finds the timing of the lyrics by itself; everything runs on your computer.",
+      "Words fly in huge and recede, collide and fall; scenes shatter like glass.",
+      "Recognizes the chorus and makes it a little stronger each time.",
+      "Landscape or portrait, 4K or 1080p, at 60 frames per second.",
+      "Shuffle remakes the same song with other scenes and colors."
+    ]
+  },
+  "yenilikler": {
+    "tr": ["İlk sürüm."],
+    "en": ["First release."]
+  },
+  "ekran": { "tr": "docs/ekran.png", "en": "docs/ekran-en.png" },
+  "acikken": {
+    "tr": "Süren video etkilenmez. Yeni sürüm, Tellal'ı kapatıp yeniden açtığında çalışır.",
+    "en": "A video in progress isn't affected. The new version starts after you close and reopen Tellal."
+  },
+  "gerekler": [
+    { "komut": "ffmpeg", "apt": "ffmpeg", "dnf": "ffmpeg-free", "pacman": "ffmpeg", "zypper": "ffmpeg" }
+  ]
+}
