@@ -34,6 +34,11 @@ fn ac(veri: &[u8]) -> Result<RgbaImage> {
     Ok(o.decode().context("Görsel açılamadı")?.to_rgba8())
 }
 
+/// Dosya sağlam bir görsel mi?
+pub fn acilir(veri: &[u8]) -> bool {
+    ac(veri).is_ok()
+}
+
 /// Saydam kenarları atar; zemini saydam değilse ya da neredeyse boşsa hata verir.
 fn kirp(g: RgbaImage) -> Result<RgbaImage> {
     let (en, boy) = g.dimensions();

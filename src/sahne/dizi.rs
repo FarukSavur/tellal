@@ -535,7 +535,7 @@ pub fn kur(
     let mut nakaratta = false;
     let mut son_nesne = -99.0;
     // Tekrar eden bölüm hep aynı nesneyi alır; kelime sırası bölümün başına göredir.
-    let mut nakarat_gorseli: HashMap<String, Option<Gorsel>> = HashMap::new();
+    let mut nakarat_gorseli: HashMap<String, Gorsel> = HashMap::new();
     let mut sirenler = Vec::new();
 
     for (n, g) in gruplar.iter().enumerate() {
@@ -564,7 +564,10 @@ pub fn kur(
             .copied();
         let gorsel = if nakarat {
             let ilk = gorsel.map(|x| Gorsel { kelime: x.kelime - g.start, ..x });
-            nakarat_gorseli.entry(a.clone()).or_insert(ilk).map(|x| Gorsel { kelime: x.kelime + g.start, ..x })
+            if let (Some(x), false) = (ilk, nakarat_gorseli.contains_key(&a)) {
+                nakarat_gorseli.insert(a.clone(), x);
+            }
+            nakarat_gorseli.get(&a).copied().map(|x| Gorsel { kelime: x.kelime + g.start, ..x })
         } else {
             gorsel
         };

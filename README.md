@@ -16,12 +16,21 @@ English | [Türkçe](README.tr.md)
 
 ## What it does
 
-- **Finds the timing by itself.** It separates the voice from the music, looks for the moment each word is sung, and checks the result with a second model. Everything runs on your computer.
+- **Finds the timing by itself.** It separates the voice from the music, looks for the moment each word is sung, and checks the result with a second model. This runs on your computer.
 - **3D scenes.** Words fly in huge and recede, collide, fall, circle on a ring and rush through a tunnel. Letters scatter with real physics and whole scenes shatter like glass.
 - **Effects that follow the lyrics.** Words for fire throw sparks, words for bombs shake the screen, words for turning roll the camera (Turkish lyrics).
+- **Objects for important words.** A police car, a phone, a plane or falling money appears next to the words. Words for police, ambulance and fire engine light the scene with a red and blue siren.
+- **Speech bubbles, phones and signs.** Some lines are written in a bubble, on a phone screen or on a swinging sign.
 - **Recognizes the chorus.** The same chorus returns with the same scene, a little stronger each time.
 - **Landscape or portrait, 4K or 1080p**, at 60 frames per second.
 - **Shuffle:** remakes the same song with other scenes and colors.
+
+### Optional keys
+
+Both keys are entered in Settings and kept in the desktop keyring. Without them Tellal uses its own word list and built-in silhouettes.
+
+- **[Pixabay](https://pixabay.com/api/docs/):** real cut-out photos and blurred background videos. Only the search words are sent.
+- **Claude ([Anthropic API](https://platform.claude.com/)):** reads the lyrics and chooses which word gets which image. The full lyrics are sent to Anthropic, which may keep them for 30 days, and usage is billed to your account.
 
 Videos are saved in `Tellal` inside your videos folder.
 
@@ -53,4 +62,4 @@ Run `./kaldir.sh` to remove it. Your videos are kept.
 
 ## License
 
-MIT. The fonts (Bebas Neue, Anton) are under the SIL Open Font License; see `yazi/`.
+MIT. The fonts (Bebas Neue, Anton) are under the SIL Open Font License; see `yazi/`. The silhouettes come from [game-icons.net](https://game-icons.net) under CC BY 3.0; the authors are listed in [`nesne/KAYNAK.txt`](nesne/KAYNAK.txt). Photos and videos come from [Pixabay](https://pixabay.com).

@@ -2,17 +2,19 @@
 
 use crate::anahtar::Anahtarlar;
 use crate::cizim::film::{self, Film};
-use crate::cizim::{foto::Foto, nesne};
+use crate::cizim::foto::{self, Foto};
+use crate::cizim::nesne;
 use crate::modeller;
 use crate::pixabay::{Gorsel as Bulunan, Pixabay, Video};
 use crate::sahne::gorsel::{Gorsel, Kaynak, Sus};
 use crate::soz::{self, Kelime};
 use crate::yonetmen::{self, Plan, Secim};
 use crate::sozluk;
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use serde::{Serialize, de::DeserializeOwned};
 use std::path::Path;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
 /// Bir videodaki farklı fotoğraf sayısı; ekran kartı belleğini sınırlar.
@@ -45,16 +47,21 @@ fn oku<T: DeserializeOwned>(y: &Path) -> Option<T> {
 fn yaz(y: &Path, veri: &[u8]) {
     // Önbellek yazılamazsa iş yine sürer.
     let _ = y.parent().map(std::fs::create_dir_all);
-    let g = y.with_extension("yarim");
+    // Aynı dosyayı iki iş parçacığı birden indirebilir; geçici adlar ayrıdır.
+    static SIRA: AtomicUsize = AtomicUsize::new(0);
+    let g = y.with_extension(format!("{}-{}.yarim", std::process::id(), SIRA.fetch_add(1, Ordering::Relaxed)));
     if std::fs::write(&g, veri).is_ok() {
-        let _ = std::fs::rename(g, y);
+        let _ = std::fs::rename(&g, y);
     }
 }
+
+/// Claude'a verilen görev değişince artar; eski planlar kullanılmaz.
+const PLAN_SURUMU: u32 = 1;
 
 /// Aynı sözler Claude'a bir kez sorulur.
 fn claude_sec(anahtar: &str, k: &[Kelime], kok: &Path) -> Result<Plan> {
     let metin: String = k.iter().map(|k| format!("{} {}\n", k.satir, k.metin)).collect();
-    let y = kok.join(format!("plan-{}.json", modeller::ozet(metin.as_bytes())));
+    let y = kok.join(format!("plan-{PLAN_SURUMU}-{}.json", modeller::ozet(metin.as_bytes())));
     if let Some(s) = oku(&y) {
         return Ok(s);
     }
@@ -94,10 +101,16 @@ fn film_bul(p: &Pixabay, sorgu: &str, kok: &Path, tohum: u64) -> Result<Option<F
     for b in b.iter().take(3) {
         let y = kok.join(format!("{}.film", b.id));
         if !y.exists() {
-            yaz(&y, &p.indir(&b.videos.tiny.url)?);
+            match p.indir(&b.videos.tiny.url) {
+                Ok(v) => yaz(&y, &v),
+                Err(e) if p.tukendi() => return Err(e),
+                Err(_) => continue,
+            }
         }
-        if let Ok(f) = Film::oku(&y) {
-            return Ok(Some(f));
+        match Film::oku(&y) {
+            Ok(f) => return Ok(Some(f)),
+            // Bozuk inmiş olabilir; bir dahakine yeniden iner.
+            Err(_) => drop(std::fs::remove_file(&y)),
         }
     }
     Ok(None)
@@ -146,14 +159,23 @@ fn sirala(b: Vec<Bulunan>, sorgu: &str, tohum: u64) -> Vec<Bulunan> {
     p.into_iter().map(|p| p.1).collect()
 }
 
-fn indir(p: &Pixabay, b: &Bulunan, kok: &Path) -> Result<Vec<u8>> {
+/// Görseli önbellekten ya da ağdan alıp keser. İç hata yalnız bu görselin işe yaramadığını söyler.
+fn foto_al(p: &Pixabay, b: &Bulunan, kok: &Path) -> Result<Result<Foto>> {
     let y = kok.join(format!("{}.gorsel", b.id));
-    if let Ok(v) = std::fs::read(&y) {
-        return Ok(v);
+    let v = match std::fs::read(&y) {
+        Ok(v) => v,
+        Err(_) => {
+            let v = p.indir(&b.buyuk)?;
+            yaz(&y, &v);
+            v
+        }
+    };
+    // Beklenmedik bir dosya bütün videoyu durdurmasın.
+    let f = std::panic::catch_unwind(|| Foto::yeni(&v)).unwrap_or_else(|_| Err(anyhow!("Görsel işlenemedi.")));
+    if f.is_err() && !foto::acilir(&v) {
+        let _ = std::fs::remove_file(&y);
     }
-    let v = p.indir(&b.buyuk)?;
-    yaz(&y, &v);
-    Ok(v)
+    Ok(f)
 }
 
 /// Önce tam ad, sonra genel ad denenir. Çizimler oyuncak gibi durduğundan yalnız fotoğraf aranır.
@@ -163,8 +185,10 @@ fn foto_bul(p: &Pixabay, s: &Secim, kok: &Path, tohum: u64) -> Result<Option<Fot
             continue;
         }
         for b in sirala(ara(p, sorgu, kok)?, sorgu, tohum).iter().take(DENEME) {
-            if let Ok(f) = indir(p, b, kok).and_then(|v| Foto::yeni(&v)) {
-                return Ok(Some(f));
+            match foto_al(p, b, kok) {
+                Ok(Ok(f)) => return Ok(Some(f)),
+                Err(e) if p.tukendi() => return Err(e),
+                _ => {}
             }
         }
     }
@@ -174,6 +198,9 @@ fn foto_bul(p: &Pixabay, s: &Secim, kok: &Path, tohum: u64) -> Result<Option<Fot
 pub fn hazirla(sozler: &str, a: &Anahtarlar, kok: &Path, tohum: u64, ilerleme: &(dyn Fn(f32) + Sync)) -> Hazir {
     let k = soz::coz(sozler);
     let mut h = Hazir::default();
+    if a.kilitli {
+        h.uyari = Some("Anahtarlık açılamadı; görseller anahtarlar olmadan seçildi.".into());
+    }
     ilerleme(0.0);
     let Plan { secimler, zeminler } = match &a.claude {
         Some(c) if !k.is_empty() => claude_sec(c, &k, kok).unwrap_or_else(|e| {
@@ -278,6 +305,47 @@ mod testler {
         assert_eq!(h.gorseller.iter().map(|g| (g.kelime, g.siren)).collect::<Vec<_>>(), [(0, true), (2, false)]);
         assert!(h.fotolar.is_empty() && h.uyari.is_none());
         assert!(matches!(h.gorseller[0].kaynak, Some((Kaynak::Siluet(_), _))));
+    }
+
+    #[test]
+    fn kesik_baglanti_videoyu_bekletmez() {
+        // Aramayı yanıtlar, indirmeleri yarıda keser.
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let kok = format!("http://{}/", l.local_addr().unwrap());
+        let k = kok.clone();
+        std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            for mut s in l.incoming().flatten() {
+                let mut t = [0; 2048];
+                let n = s.read(&mut t).unwrap_or(0);
+                if String::from_utf8_lossy(&t[..n]).contains("q=") {
+                    let g: Vec<String> = (0..9)
+                        .map(|i| format!(r#"{{"id":{i},"type":"photo","tags":"police car","webformatURL":"","largeImageURL":"{k}{i}"}}"#))
+                        .collect();
+                    let v = format!(r#"{{"hits":[{}]}}"#, g.join(","));
+                    let _ = write!(s, "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{v}", v.len());
+                }
+            }
+        });
+        let g = tempfile::tempdir().unwrap();
+        let p = Pixabay::sinama(&kok);
+        let s = &sozluk::sec(&soz::coz("polis")).secimler[0];
+        assert!(foto_bul(&p, s, g.path(), 0).is_err());
+        assert!(p.tukendi());
+        assert!(std::fs::read_dir(g.path()).unwrap().flatten().all(|d| d.path().extension().is_some_and(|u| u == "json")));
+    }
+
+    #[test]
+    fn bozuk_dosya_saklanmaz_uygunsuz_saklanir() {
+        let g = tempfile::tempdir().unwrap();
+        let p = Pixabay::sinama("http://127.0.0.1:9/");
+        let b = |id| Bulunan { id, tur: "photo".into(), tags: String::new(), adres: String::new(), buyuk: String::new() };
+        std::fs::write(g.path().join("1.gorsel"), b"bozuk").unwrap();
+        std::fs::write(g.path().join("2.gorsel"), foto::ornek_png()).unwrap();
+        assert!(foto_al(&p, &b(1), g.path()).unwrap().is_err());
+        assert!(!g.path().join("1.gorsel").exists());
+        assert!(foto_al(&p, &b(2), g.path()).unwrap().is_ok());
+        assert!(g.path().join("2.gorsel").exists());
     }
 
     #[test]

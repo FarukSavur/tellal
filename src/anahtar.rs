@@ -24,13 +24,24 @@ impl Hizmet {
 pub struct Anahtarlar {
     pub pixabay: Option<String>,
     pub claude: Option<String>,
+    /// Anahtarlık vardı ama açılmadı.
+    #[serde(default)]
+    pub kilitli: bool,
 }
 
 impl Anahtarlar {
     /// Anahtarlık yanıt vermezse iş anahtarsız yürür.
     pub async fn oku() -> Self {
-        let okunan = async { Self { pixabay: oku(Hizmet::Pixabay).await, claude: oku(Hizmet::Claude).await } };
-        gtk::glib::future_with_timeout(std::time::Duration::from_secs(20), okunan).await.unwrap_or_default()
+        let kilitli = Self { kilitli: true, ..Self::default() };
+        // Parolayı yazmaya yetecek süre; kilit bir kez açılır.
+        let okunan = async {
+            let Ok(a) = Keyring::new().await else { return Self::default() };
+            if a.unlock().await.is_err() {
+                return kilitli.clone();
+            }
+            Self { pixabay: al(&a, Hizmet::Pixabay).await, claude: al(&a, Hizmet::Claude).await, kilitli: false }
+        };
+        gtk::glib::future_with_timeout(std::time::Duration::from_secs(90), okunan).await.unwrap_or(kilitli.clone())
     }
 }
 
@@ -47,7 +58,11 @@ async fn anahtarlik() -> oo7::Result<Keyring> {
 }
 
 pub async fn oku(h: Hizmet) -> Option<String> {
-    let ogeler = anahtarlik().await.ok()?.search_items(&h.ozellik()).await.ok()?;
+    al(&anahtarlik().await.ok()?, h).await
+}
+
+async fn al(a: &Keyring, h: Hizmet) -> Option<String> {
+    let ogeler = a.search_items(&h.ozellik()).await.ok()?;
     let gizli = ogeler.first()?.secret().await.ok()?;
     String::from_utf8(gizli.to_vec()).ok().filter(|a| !a.is_empty())
 }
@@ -70,7 +85,7 @@ mod testler {
 
     #[test]
     fn anahtar_dokumde_gorunmez() {
-        let a = Anahtarlar { pixabay: Some("gizli-1".into()), claude: Some("gizli-2".into()) };
+        let a = Anahtarlar { pixabay: Some("gizli-1".into()), claude: Some("gizli-2".into()), kilitli: false };
         assert!(!format!("{a:?}").contains("gizli"));
     }
 }

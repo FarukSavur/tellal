@@ -16,12 +16,21 @@
 
 ## Ne yapar
 
-- **Sözlerin yerini kendi bulur.** Sesi müzikten ayırır, her kelimenin söylendiği anı arar, sonucu ikinci bir modelle sınar. Her şey bilgisayarında çalışır.
+- **Sözlerin yerini kendi bulur.** Sesi müzikten ayırır, her kelimenin söylendiği anı arar, sonucu ikinci bir modelle sınar. Bu iş bilgisayarında yapılır.
 - **3B sahneler.** Kelimeler dev boyda girip uzaklaşır, birbirine çarpar, düşer, halkada döner, tünelden geçer. Harfler gerçek fizikle dağılır, sahne cam gibi kırılır.
 - **Söze göre etki.** "Ateş" kıvılcım saçar, "bomba" ekranı sarsar, "dön" kamerayı döndürür.
+- **Önemli kelimelere nesne.** Sözlerin yanında polis arabası, telefon, uçak ya da yağan para belirir. Polis, ambulans ve itfaiye sözlerinde kırmızı mavi siren ışığı yanar.
+- **Balon, telefon ve tabela.** Bazı satırlar konuşma balonunda, telefon ekranında ya da sallanan tabelada yazar.
 - **Nakaratı tanır.** Aynı nakarat aynı sahneyle, her seferinde biraz daha güçlü gelir.
 - **Yatay veya dikey, 4K veya 1080p**, saniyede 60 kare.
 - **Karıştır:** aynı şarkıyı başka sahneler ve renklerle yeniden yapar.
+
+### İsteğe bağlı anahtarlar
+
+İki anahtar da Ayarlar'dan girilir ve masaüstünün anahtarlığında saklanır. Anahtar yoksa Tellal kendi kelime listesini ve hazır siluetlerini kullanır.
+
+- **[Pixabay](https://pixabay.com/api/docs/):** arka planı kesilmiş gerçek fotoğraflar ve bulanık arka plan videoları. Yalnız aranan kelimeler gönderilir.
+- **Claude ([Anthropic API](https://platform.claude.com/)):** sözleri okur, hangi kelimede hangi görselin geleceğini seçer. Sözlerin tamamı Anthropic'e gönderilir ve 30 gün saklanabilir; kullanım hesabından ücretlenir.
 
 Videolar `Videolar/Tellal` klasörüne kaydedilir.
 
@@ -53,4 +62,4 @@ Kaldırmak için `./kaldir.sh`. Videoların silinmez.
 
 ## Lisans
 
-MIT. Yazı tipleri (Bebas Neue, Anton) SIL Open Font License ile dağıtılır; metinleri `yazi/` klasöründedir.
+MIT. Yazı tipleri (Bebas Neue, Anton) SIL Open Font License ile dağıtılır; metinleri `yazi/` klasöründedir. Siluetler [game-icons.net](https://game-icons.net) derlemesinden, CC BY 3.0 ile alınmıştır; yazarları [`nesne/KAYNAK.txt`](nesne/KAYNAK.txt) dosyasındadır. Fotoğraflar ve videolar [Pixabay](https://pixabay.com)'dendir.

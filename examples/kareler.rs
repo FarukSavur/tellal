@@ -21,7 +21,7 @@ fn main() -> anyhow::Result<()> {
             let a = if std::env::var("ANAHTAR").is_ok() {
                 gtk::glib::MainContext::default().block_on(tellal::anahtar::Anahtarlar::oku())
             } else {
-                tellal::anahtar::Anahtarlar { pixabay: std::env::var("SAHTE").ok(), claude: None }
+                tellal::anahtar::Anahtarlar { pixabay: std::env::var("SAHTE").ok(), claude: None, kilitli: false }
             };
             eprintln!("{a:?}");
             let kok = std::path::PathBuf::from(std::env::var("GORSEL")?);
@@ -47,7 +47,7 @@ fn main() -> anyhow::Result<()> {
             fotolar: &g.fotolar,
             filmler: &g.filmler,
             sarki: a[3].as_ref(),
-            boyut: tellal::kayit::boyut(b, tellal::kayit::Kalite::K1080),
+            boyut: tellal::kayit::boyut(b, if kat > 1 { tellal::kayit::Kalite::K4 } else { tellal::kayit::Kalite::K1080 }),
             klasor: a[5].as_ref(),
             ad: &a[1],
             aralik: (0.0, s.sure),

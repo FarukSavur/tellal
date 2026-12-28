@@ -42,6 +42,8 @@ pub struct Pencere {
     is: RefCell<Option<Surmekte>>,
     /// Vazgeçilen işin geç gelen haberleri bununla ayrılır.
     is_no: Cell<u64>,
+    /// Anahtarlar okunurken süreç daha yoktur ama iş başlamıştır.
+    calisiyor: Cell<bool>,
     uyanik: Cell<u32>,
     sonuc: RefCell<Option<PathBuf>>,
 }
@@ -321,6 +323,7 @@ impl Pencere {
             istek: RefCell::default(),
             is: RefCell::default(),
             is_no: Cell::default(),
+            calisiyor: Cell::default(),
             uyanik: Cell::default(),
             sonuc: RefCell::default(),
         });
@@ -396,7 +399,7 @@ impl Pencere {
         let z = Rc::downgrade(&p);
         p.kok.connect_close_request(move |_| {
             let Some(p) = z.upgrade() else { return glib::Propagation::Proceed };
-            if p.is.borrow().is_none() {
+            if !p.calisiyor.get() {
                 ACIK.take();
                 return glib::Propagation::Proceed;
             }
@@ -450,7 +453,7 @@ impl Pencere {
     /// Ses dosyası şarkı, metin dosyası söz olur.
     pub fn yukle(&self, dosyalar: &[PathBuf]) {
         // İş sürerken bırakılan dosya hazırlığı bozmaz.
-        if self.is.borrow().is_some() || dosyalar.is_empty() {
+        if self.calisiyor.get() || dosyalar.is_empty() {
             return;
         }
         self.sayfa("hazirlik");
@@ -537,6 +540,7 @@ impl Pencere {
         i.tohum = u64::from(glib::random_int()) + 1;
         Ayar { bicim: i.bicim, kalite: i.kalite }.yaz();
         self.durdur();
+        self.calisiyor.set(true);
         self.istek.replace(Some(i.clone()));
         self.sonuc.replace(None);
         self.haber(&Haber::Ilerleme(Adim::Ayirma, 0.0), Instant::now());
@@ -572,6 +576,7 @@ impl Pencere {
     /// Süren iş varsa durdurur, bilgisayarın uyumasına yeniden izin verir.
     fn durdur(&self) {
         self.is_no.set(self.is_no.get() + 1);
+        self.calisiyor.set(false);
         self.is.replace(None);
         if let (Some(app), u @ 1..) = (self.kok.application(), self.uyanik.replace(0)) {
             app.uninhibit(u);
