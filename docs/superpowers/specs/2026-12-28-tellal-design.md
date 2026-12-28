@@ -92,7 +92,9 @@ Video yapılırken seçilir, son seçim hatırlanır.
 
 ## Pixabay
 
-İsteğe bağlı arka plan. Anahtar uygulamanın ayarlarına girilir ve sistem anahtarlığında durur. Arama kelimesini kullanıcı yazar; yalnızca o kelime Pixabay'e gider. Anahtar yoksa uygulama eksiksiz çalışır.
+İsteğe bağlı fotoğraf ve bulanık arka plan videosu. Anahtar uygulamanın ayarlarına girilir ve sistem anahtarlığında durur. Yalnızca aranan kelimeler Pixabay'e gider. Çizim, oyuncak ve konusu başka olan görseller etiketlerinden elenir. Anahtar yoksa ya da ağ yavaşsa nesneler hazır siluetlerle gelir.
+
+Aranacak kelimeleri uygulama seçer: Claude anahtarı varsa sözlerin tamamı Claude'a gönderilir ve seçim anlama göre yapılır, yoksa `src/sozluk.rs` içindeki liste kullanılır. Aynı sözler bir kez sorulur.
 
 ## Kısıtlar
 
@@ -106,7 +108,7 @@ Video yapılırken seçilir, son seçim hatırlanır.
 
 1. mp3 ve sözlerden Blok tarzında, yatay veya dikey, 4K'ya kadar video. Zamanlamanın dört adımı, önizleme.
 2. Düzeltme ekranı ve Duvar tarzı.
-3. Pixabay arka planları.
+3. Nesneler, Pixabay görselleri ve arka plan videoları (0.2.0'da bitti).
 
 ## Kabul ölçüsü
 
