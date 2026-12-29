@@ -13,18 +13,26 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::mpsc::sync_channel;
 
-pub const FPS: u32 = 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kalite {
     K4,
     K1080,
+    /// Hızlı bakış: küçük, saniyede 30 kare.
+    Onizleme,
+}
+
+impl Kalite {
+    pub fn fps(self) -> u32 {
+        if self == Self::Onizleme { 30 } else { 60 }
+    }
 }
 
 pub fn boyut(b: Bicim, k: Kalite) -> (u32, u32) {
     let (u, kisa) = match k {
         Kalite::K4 => (3840, 2160),
         Kalite::K1080 => (1920, 1080),
+        Kalite::Onizleme => (960, 540),
     };
     match b {
         Bicim::Yatay => (u, kisa),
@@ -37,6 +45,11 @@ pub fn klasor() -> PathBuf {
     let v = gtk::glib::user_special_dir(gtk::glib::UserDirectory::Videos)
         .unwrap_or_else(|| gtk::glib::home_dir().join("Videolar"));
     v.join("Tellal")
+}
+
+/// Önizlemelerin klasörü; yenisi yapılırken eskiler silinir.
+pub fn onizleme_klasoru() -> PathBuf {
+    crate::modeller::onbellek().join("onizleme")
 }
 
 /// Dosya adında sorun çıkaran karakterleri ayıklar.
@@ -92,8 +105,11 @@ pub struct Istek<'a> {
     pub boyut: (u32, u32),
     pub klasor: &'a Path,
     pub ad: &'a str,
-    /// Şarkının kaydedilecek bölümü (sn).
+    /// Kurgunun kaydedilecek bölümü (sn).
     pub aralik: (f32, f32),
+    /// Kurgu şarkının ortasından başlıyorsa başladığı an (sn); ses yumuşakça açılıp kapanır.
+    pub kayma: Option<f32>,
+    pub fps: u32,
 }
 
 /// Yarım dosyayı ardında bırakmaz.
@@ -120,6 +136,24 @@ pub fn yarimlari_sil(klasor: &Path) {
     }
 }
 
+/// Durdurulan işlerin önbellekteki şarkı klasörlerinde bıraktığı büyük geçici dosyaları siler.
+pub fn artiklari_sil(kok: &Path) {
+    let no = |ad: &str| -> Option<u32> {
+        let w = |s: &str| s.strip_prefix('w')?.strip_suffix(".wav").or(s.strip_prefix('w')?.strip_suffix(".json"))?.parse().ok();
+        let yarim = |s: &str| s.strip_suffix(".yarim")?.rsplit('.').next()?.parse().ok();
+        ad.strip_prefix("ayirma").and_then(|n| n.parse().ok()).or_else(|| w(ad)).or_else(|| yarim(ad))
+    };
+    for k in std::fs::read_dir(kok).into_iter().flatten().flatten() {
+        for d in std::fs::read_dir(k.path()).into_iter().flatten().flatten() {
+            let Some(n) = d.file_name().to_str().and_then(no) else { continue };
+            if Path::new("/proc").join(n.to_string()).exists() {
+                continue;
+            }
+            let _ = if d.path().is_dir() { std::fs::remove_dir_all(d.path()) } else { std::fs::remove_file(d.path()) };
+        }
+    }
+}
+
 /// Videoyu kaydeder, dosyanın yerini döner. `ilerleme` yanlış dönerse durur.
 pub fn kaydet(i: &Istek, ilerleme: &mut dyn FnMut(f32) -> bool) -> Result<PathBuf> {
     let (en, boy) = i.boyut;
@@ -129,15 +163,21 @@ pub fn kaydet(i: &Istek, ilerleme: &mut dyn FnMut(f32) -> bool) -> Result<PathBu
     motor.fotolar(i.fotolar);
     motor.filmler(i.filmler);
     let (bas, son) = i.aralik;
-    let adet = ((son - bas) * FPS as f32).round().max(1.0) as usize;
-    let sure = adet as f32 / FPS as f32;
+    let fps = i.fps;
+    let adet = ((son - bas) * fps as f32).round().max(1.0) as usize;
+    let sure = adet as f32 / fps as f32;
+    let solma = i.kayma.map(|_| {
+        let d = (sure / 6.0).min(1.2);
+        ["-af".to_string(), format!("afade=t=in:d=0.12,afade=t=out:st={}:d={d}", sure - d)]
+    });
     let mut f = surec::komut("ffmpeg")
         .args(["-v", "error", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "nv12"])
         .args(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"])
-        .args(["-s", &format!("{en}x{boy}"), "-r", &FPS.to_string(), "-thread_queue_size", "8", "-i", "pipe:0"])
-        .args(["-ss", &bas.to_string(), "-t", &sure.to_string(), "-i"])
+        .args(["-s", &format!("{en}x{boy}"), "-r", &fps.to_string(), "-thread_queue_size", "8", "-i", "pipe:0"])
+        .args(["-ss", &(bas + i.kayma.unwrap_or(0.0)).to_string(), "-t", &sure.to_string(), "-i"])
         .arg(i.sarki)
         .args(["-map", "0:v:0", "-map", "1:a:0"])
+        .args(solma.iter().flatten())
         .args(kodlayici(en, boy))
         .args(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"])
         .args(["-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "-f", "mp4"])
@@ -165,7 +205,7 @@ pub fn kaydet(i: &Istek, ilerleme: &mut dyn FnMut(f32) -> bool) -> Result<PathBu
     });
 
     // Kare hazırlama, çizim ve yazma aynı anda yürür.
-    let alt = if en.max(boy) > 1920 { 5 } else { 8 };
+    let alt = if fps < 60 { 3 } else if en.max(boy) > 1920 { 5 } else { 8 };
     let (kare_ver, kare_al) = sync_channel::<Vec<Kare>>(4);
     let (veri_ver, veri_al) = sync_channel::<Vec<u8>>(3);
     let cizim: Result<bool> = std::thread::scope(|s| {
@@ -173,7 +213,7 @@ pub fn kaydet(i: &Istek, ilerleme: &mut dyn FnMut(f32) -> bool) -> Result<PathBu
             for n in 0..adet {
                 // Perde yarı açık: hareket izi kare süresinin yarısı kadardır.
                 let kareler = (0..alt)
-                    .map(|a| i.kurgu.kare(bas + (n as f32 + 0.5 * a as f32 / alt as f32) / FPS as f32))
+                    .map(|a| i.kurgu.kare(bas + (n as f32 + 0.5 * a as f32 / alt as f32) / fps as f32))
                     .collect();
                 if kare_ver.send(kareler).is_err() {
                     return;
@@ -251,7 +291,7 @@ mod testler {
         for (b, boyut) in [(Bicim::Yatay, (640, 360)), (Bicim::Dikey, (360, 640))] {
             let k = sahne::kur(&[], &[(0.5, 1.0)], 3.0, b, 1, &Baslik::default(), Default::default());
             let kl = g.path().join(format!("{b:?}"));
-            let i = Istek { kurgu: &k, fotolar: &[], filmler: &[], sarki: &sarki, boyut, klasor: &kl, ad: "Bir/ Şarkı", aralik: (0.0, 1.0) };
+            let i = Istek { kurgu: &k, fotolar: &[], filmler: &[], sarki: &sarki, boyut, klasor: &kl, ad: "Bir/ Şarkı", aralik: (0.0, 1.0), kayma: Some(0.5), fps: 60 };
             let bir = kaydet(&i, &mut |_| true).unwrap();
             let iki = kaydet(&i, &mut |_| true).unwrap();
             assert_eq!(bir, kl.join("Bir Şarkı.mp4"));
@@ -274,12 +314,31 @@ mod testler {
         let sarki = ses(g.path());
         let k = sahne::kur(&[], &[], 3.0, Bicim::Yatay, 1, &Baslik::default(), Default::default());
         let kl = g.path().join("v");
-        let mut i = Istek { kurgu: &k, fotolar: &[], filmler: &[], sarki: &sarki, boyut: (320, 180), klasor: &kl, ad: "a", aralik: (0.0, 2.0) };
+        let mut i = Istek { kurgu: &k, fotolar: &[], filmler: &[], sarki: &sarki, boyut: (320, 180), klasor: &kl, ad: "a", aralik: (0.0, 2.0), kayma: None, fps: 30 };
         assert!(kaydet(&i, &mut |_| false).is_err());
         let yok = g.path().join("yok.mp3");
         i.sarki = &yok;
         assert!(kaydet(&i, &mut |_| true).unwrap_err().to_string().contains("yazılamadı"));
         assert_eq!(std::fs::read_dir(&kl).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn yalniz_olu_islerin_artigi_silinir() {
+        let g = tempfile::tempdir().unwrap();
+        let k = g.path().join("sarki");
+        let canli = std::process::id();
+        for d in ["ayirma4194999".to_string(), format!("ayirma{canli}")] {
+            std::fs::create_dir_all(k.join(d).join("ic")).unwrap();
+        }
+        let olu = ["w4194999.wav", "w4194999.json", "vokal.4194999.yarim"].map(String::from);
+        let kalan = ["vokal.f32".to_string(), "3-abc.json".into(), format!("w{canli}.wav"), format!("davul.{canli}.yarim")];
+        olu.iter().chain(&kalan).for_each(|a| std::fs::write(k.join(a), "").unwrap());
+        artiklari_sil(g.path());
+        let mut l: Vec<String> = std::fs::read_dir(&k).unwrap().map(|d| d.unwrap().file_name().into_string().unwrap()).collect();
+        let mut beklenen: Vec<String> = kalan.into_iter().chain([format!("ayirma{canli}")]).collect();
+        l.sort();
+        beklenen.sort();
+        assert_eq!(l, beklenen);
     }
 
     #[test]

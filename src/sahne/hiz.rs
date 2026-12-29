@@ -123,18 +123,16 @@ impl Hiz {
         if gor <= 0.0 {
             return;
         }
-        let ust = Vec3::new(k.donus.sin(), k.donus.cos(), 0.0);
-        let kamera = glam::camera::rh::view::look_at_mat4(k.goz, k.hedef, ust).inverse();
         let yarim = b.yarim();
         let (x, boy) = match b {
             Bicim::Yatay => (yarim * 16.0 / 9.0, 0.95),
             Bicim::Dikey => (5.0, 1.12),
         };
-        let olcek = YAKIN * (k.aci / 2.0).tan() / yarim;
+        let (ekran, olcek) = ekran_matrisi(k, b);
         // Kartın ortası; dışarıdan kayarak gelir.
         let m = Vec3::new(x - 0.3 - 1.65 * boy + 5.0 * (1.0 - gor), -yarim + 0.3 + 1.8 * boy, 0.0);
-        let taban = kamera
-            * Mat4::from_translation(Vec3::new(m.x * olcek, m.y * olcek, -YAKIN))
+        let taban = ekran
+            * Mat4::from_translation(Vec3::new(m.x * olcek, m.y * olcek, 0.0))
             * Mat4::from_scale(Vec3::splat(olcek * boy));
         let mut koy = |ag: Bicimli, yer: Mat4, renk: Vec3, isik: f32| {
             cikti.push(HarfCiz { duz: true, ..HarfCiz::yeni(ag, taban * yer, renk, isik) });
@@ -202,6 +200,13 @@ impl Hiz {
         yaz("TOPLAM HECE", -1.44, -0.42, 0.145, 0.05, 0.0, &|_| gri, 0.0);
         yaz(&format!("{toplam:04}"), -1.44, -0.95, 0.42, 0.03, 0.0, &|i| if i < sifir { ana * 0.12 } else { ana }, 0.15);
     }
+}
+
+/// Kameraya yapışık çizimlerin matrisi ve bir birimin oradaki boyu. Ortası sıfırdır.
+pub(super) fn ekran_matrisi(k: &Kamera, b: Bicim) -> (Mat4, f32) {
+    let ust = Vec3::new(k.donus.sin(), k.donus.cos(), 0.0);
+    let kamera = glam::camera::rh::view::look_at_mat4(k.goz, k.hedef, ust).inverse();
+    (kamera * Mat4::from_translation(Vec3::Z * -YAKIN), YAKIN * (k.aci / 2.0).tan() / b.yarim())
 }
 
 #[cfg(test)]

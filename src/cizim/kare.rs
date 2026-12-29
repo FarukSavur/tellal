@@ -15,6 +15,14 @@ pub struct Bicimli {
 pub enum YaziTipi {
     Bebas,
     Anton,
+    /// Kalın gazete başlığı.
+    Abril,
+    /// Daktilo.
+    Courier,
+    /// Fırça el yazısı.
+    Caveat,
+    /// Bitişik süslü yazı.
+    Lobster,
     /// `cizim::nesne` listesindeki siluet; `harf` kısmını seçer.
     Nesne(u16),
     /// Motora verilen fotoğrafların sırası.
@@ -51,11 +59,14 @@ pub struct HarfCiz {
     pub isik: f32,
     /// Odak dışı bulanıklık, 0-1.
     pub bulanik: f32,
-    /// Duvarın rengine karışma, 0-1: arkada kalan büyük nesneler.
+    /// Duvarın rengine karışma, 0-1: arkada kalan büyük nesneler. `FILMLI` ise ön yüzde film oynar.
     pub sol: f32,
     /// Işık ve gölge almaz: ekrana yapışık gösterge.
     pub duz: bool,
 }
+
+/// `HarfCiz::sol` değeri: harfin ön yüzünde `Duvar::harf_filmi` oynar.
+pub const FILMLI: f32 = -1.0;
 
 impl HarfCiz {
     pub fn yeni(ag: Bicimli, yer: Mat4, renk: Vec3, isik: f32) -> Self {
@@ -94,6 +105,8 @@ pub struct Duvar {
     /// Zeminde oynayan filmin motora verilen sırası.
     pub film: Option<u16>,
     pub onceki_film: Option<u16>,
+    /// Harflerin içinde oynayan film.
+    pub harf_filmi: Option<u16>,
     /// 0 düz, 1 şerit, 2 ızgara, 3 halka.
     pub desen: u32,
     pub faz: f32,
@@ -107,6 +120,8 @@ pub struct Efekt {
     pub karartma: f32,
     /// Soldaki kırmızı ve sağdaki mavi siren ışığının gücü.
     pub siren: [f32; 2],
+    /// Görüntünün şerit şerit kayması, 0-1.
+    pub bozulma: f32,
 }
 
 /// Donmuş eski kare cam gibi kırılıp dökülür, arkasından bu kare görünür.

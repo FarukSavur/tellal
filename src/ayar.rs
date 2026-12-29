@@ -1,7 +1,7 @@
 //! Son seçilen biçim, kalite ve gösterge.
 
 use crate::kayit::Kalite;
-use crate::sahne::Bicim;
+use crate::sahne::{Bicim, Tarz};
 use gtk::glib;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -10,14 +10,17 @@ use std::path::{Path, PathBuf};
 #[serde(default)]
 pub struct Ayar {
     pub bicim: Bicim,
+    /// İki biçim birden yapılır.
+    pub ikisi: bool,
     pub kalite: Kalite,
+    pub tarz: Tarz,
     /// Okuma hızı göstergesi.
     pub hiz: bool,
 }
 
 impl Default for Ayar {
     fn default() -> Self {
-        Self { bicim: Bicim::Yatay, kalite: Kalite::K4, hiz: false }
+        Self { bicim: Bicim::Yatay, ikisi: false, kalite: Kalite::K4, tarz: Tarz::Karisik, hiz: false }
     }
 }
 
@@ -52,7 +55,7 @@ mod testler {
         let g = tempfile::tempdir().unwrap();
         let y = g.path().join("a/ayar.json");
         assert_eq!(Ayar::dosyadan(&y), Ayar::default());
-        let a = Ayar { bicim: Bicim::Dikey, kalite: Kalite::K1080, hiz: true };
+        let a = Ayar { bicim: Bicim::Dikey, ikisi: true, kalite: Kalite::K1080, tarz: Tarz::Duvar, hiz: true };
         a.dosyaya(&y).unwrap();
         assert_eq!(Ayar::dosyadan(&y), a);
         std::fs::write(&y, "{bozuk").unwrap();

@@ -680,12 +680,12 @@ impl Motor {
             renk: d.renk.extend(d.gecis).into(),
             onceki: d.onceki.extend(d.desen as f32).into(),
             ek: [d.faz, d.z, en, k.an.fract()],
-            efekt: [k.efekt.parlama, k.efekt.renk_kayma, k.efekt.karartma, 0.0],
+            efekt: [k.efekt.parlama, k.efekt.renk_kayma, k.efekt.karartma, k.efekt.bozulma],
             akis: [d.akis[0], d.akis[1], d.onceki_akis[0], d.onceki_akis[1]].map(|r| r.extend(0.0).into()),
             siren: [k.efekt.siren[0], k.efekt.siren[1], 0.0, 0.0],
             film: {
                 let taban = |f: Option<u16>| f.map_or(-1.0, |f| (u32::from(f) * film::KARE) as f32);
-                [taban(d.film), taban(d.onceki_film), film::konum(d.faz), 0.0]
+                [taban(d.film), taban(d.onceki_film), film::konum(d.faz), taban(d.harf_filmi)]
             },
         }
     }
@@ -949,6 +949,7 @@ mod testler {
                 gecis: 1.0,
                 film: None,
                 onceki_film: None,
+                harf_filmi: None,
                 desen: 0,
                 faz: 0.0,
                 z: -2.5,

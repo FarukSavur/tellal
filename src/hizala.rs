@@ -10,6 +10,8 @@ const ADIM: usize = 320;
 /// Bir karenin süresi (sn).
 pub const KARE: f32 = ADIM as f32 / HZ as f32;
 pub const HARF: usize = 38;
+/// Parça aranırken bir harfi oturtmanın karşılığı: kötü duyulan sözler atlanmasın.
+const HARF_PAYI: f32 = 1.5;
 /// Sözlerde olmayan sese verilen puan indirimi.
 const SERBEST: f32 = -1.5;
 
@@ -78,11 +80,17 @@ pub type Yer = (usize, usize, f32);
 
 /// Kelimeleri karelere oturtur. `beklenen` verilen kelime o ana (sn) çekilir.
 /// Harfi olmayan kelime `None` döner.
-pub fn yerlestir(
-    olasilik: &[Olasilik],
-    kelimeler: &[String],
-    beklenen: &[Option<f32>],
-) -> Vec<Option<Yer>> {
+pub fn yerlestir(olasilik: &[Olasilik], kelimeler: &[String], beklenen: &[Option<f32>]) -> Vec<Option<Yer>> {
+    oturt(olasilik, kelimeler, beklenen, false)
+}
+
+/// Sözlerin yalnız bu seste geçen kesintisiz parçasını oturtur; öncesi ve sonrası `None` kalır.
+pub fn parcayi_yerlestir(olasilik: &[Olasilik], kelimeler: &[String]) -> Vec<Option<Yer>> {
+    oturt(olasilik, kelimeler, &[], true)
+}
+
+/// `serbest` ise yol herhangi bir kelimeden başlayıp herhangi birinde bitebilir.
+fn oturt(olasilik: &[Olasilik], kelimeler: &[String], beklenen: &[Option<f32>], serbest: bool) -> Vec<Option<Yer>> {
     let mut durum = Vec::new();
     let mut sahibi = Vec::new();
     for (i, k) in kelimeler.iter().enumerate() {
@@ -148,7 +156,13 @@ pub fn yerlestir(
     let kare = olasilik.len();
     let mut iz = vec![0u8; kare * n];
     let ara = ara_puani(0);
-    let mut s: Vec<f32> = (0..n).map(|j| if j < 3 { puan(0, j, ara) } else { YOK }).collect();
+    let mut s: Vec<f32> = (0..n)
+        .map(|j| {
+            // İlk kare arada, kelimenin ilk harfinden önce ya da o harfte olabilir.
+            let basta = (0..3).any(|g| j >= g && durum[j - g] == Durum::Ara && (g < 2 || harf_mi(durum[j])));
+            if j < 3 || serbest && basta { puan(0, j, ara) } else { YOK }
+        })
+        .collect();
     let mut yeni = vec![YOK; n];
     for t in 1..kare {
         let ara = ara_puani(t);
@@ -164,11 +178,18 @@ pub fn yerlestir(
                 (en, k) = (s[j - 3], 3);
             }
             iz[t * n + j] = k;
-            yeni[j] = if en <= YOK { YOK } else { en + puan(t, j, ara) };
+            // Harfe yeni girildiyse karşılığı bir kez verilir.
+            let pay = if serbest && k > 0 && harf_mi(durum[j]) { HARF_PAYI } else { 0.0 };
+            yeni[j] = if en <= YOK { YOK } else { en + pay + puan(t, j, ara) };
         }
         std::mem::swap(&mut s, &mut yeni);
     }
     let mut j = if s[n - 1] >= s[n - 2] { n - 1 } else { n - 2 };
+    if serbest {
+        // Kelimenin son harfi ya da ardındaki ara.
+        let bitis = |j: usize| durum[j] == Durum::Ara || durum[j + 1] == Durum::Ara;
+        j = (0..n).filter(|&j| bitis(j)).max_by(|&a, &b| s[a].total_cmp(&s[b])).unwrap_or(j);
+    }
     if s[j] <= YOK {
         return sonuc; // Ses, sözler için fazla kısa.
     }
@@ -228,6 +249,19 @@ pub(crate) mod testler {
         let h = [dizi(10, "her"), dizi(30, "bakneyo"), dizi(60, "yok")].concat();
         let y = yerlestir(&yapay(90, &h), &sozler(&["her", "yok"]), &[]);
         assert_eq!((y[0].unwrap().0, y[1].unwrap().0), (10, 60));
+    }
+
+    #[test]
+    fn yalniz_duyulan_parca_yerlesir() {
+        // Seste ortadaki iki kelime var; önündeki ve ardındaki sözler hiç söylenmiyor.
+        let h = [dizi(10, "kurşun"), dizi(50, "eti")].concat();
+        let k = sozler(&["yarın", "her", "kurşun", "eti", "sokak", "bizim"]);
+        let y = parcayi_yerlestir(&yapay(90, &h), &k);
+        let bas: Vec<_> = y.iter().map(|y| y.map(|y| y.0)).collect();
+        assert_eq!(bas, [None, None, Some(10), Some(50), None, None]);
+        // Sözlerin hepsi duyuluyorsa hiçbiri atlanmaz, hiçbiri duyulmuyorsa hepsi atlanır.
+        assert!(parcayi_yerlestir(&yapay(90, &h), &sozler(&["kurşun", "eti"])).iter().all(Option::is_some));
+        assert_eq!(parcayi_yerlestir(&yapay(90, &[]), &sozler(&["her", "yok"])), [None, None]);
     }
 
     #[test]

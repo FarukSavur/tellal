@@ -44,8 +44,7 @@ struct Tip {
 }
 
 fn tip(y: YaziTipi) -> &'static Tip {
-    static BEBAS: OnceLock<Tip> = OnceLock::new();
-    static ANTON: OnceLock<Tip> = OnceLock::new();
+    static TIPLER: [OnceLock<Tip>; 6] = [const { OnceLock::new() }; 6];
     let kur = |veri: &'static [u8]| {
         let yuz = Face::from_slice(veri, 0).expect("gömülü yazı tipi bozuk");
         let boy = yuz
@@ -54,15 +53,16 @@ fn tip(y: YaziTipi) -> &'static Tip {
             .map_or(700, |k| k.y_max);
         Tip { olcek: 1.0 / boy as f32, yuz }
     };
-    match y {
-        YaziTipi::Bebas => {
-            BEBAS.get_or_init(|| kur(include_bytes!("../../yazi/BebasNeue-Regular.ttf")))
-        }
-        YaziTipi::Anton => {
-            ANTON.get_or_init(|| kur(include_bytes!("../../yazi/Anton-Regular.ttf")))
-        }
+    let (no, veri): (usize, &'static [u8]) = match y {
+        YaziTipi::Bebas => (0, include_bytes!("../../yazi/BebasNeue-Regular.ttf")),
+        YaziTipi::Anton => (1, include_bytes!("../../yazi/Anton-Regular.ttf")),
+        YaziTipi::Abril => (2, include_bytes!("../../yazi/AbrilFatface-Regular.ttf")),
+        YaziTipi::Courier => (3, include_bytes!("../../yazi/CourierPrime-Bold.ttf")),
+        YaziTipi::Caveat => (4, include_bytes!("../../yazi/CaveatBrush-Regular.ttf")),
+        YaziTipi::Lobster => (5, include_bytes!("../../yazi/Lobster-Regular.ttf")),
         YaziTipi::Nesne(_) | YaziTipi::Foto(_) | YaziTipi::Levha(..) | YaziTipi::Sekil => unreachable!("görsel yazı tipi değildir"),
-    }
+    };
+    TIPLER[no].get_or_init(|| kur(veri))
 }
 
 /// Yazıyı dizer; toplam eni de döner. Yazı tipinde olmayan harf atlanır.
@@ -70,7 +70,9 @@ pub fn diz(metin: &str, y: YaziTipi) -> (Vec<Dizili>, f32) {
     let t = tip(y);
     let mut tampon = UnicodeBuffer::new();
     tampon.push_str(metin);
-    let c = rustybuzz::shape(&t.yuz, &[], tampon);
+    // Harfler tek tek çizilir: birleşen ya da yanındakine göre değişen biçimler kapalıdır.
+    let ozellik = [b"liga", b"clig", b"calt"].map(|e| rustybuzz::Feature::new(ttf_parser::Tag::from_bytes(e), 0, ..));
+    let c = rustybuzz::shape(&t.yuz, &ozellik, tampon);
     let mut x = 0.0;
     let mut harfler = Vec::new();
     for (b, p) in c.glyph_infos().iter().zip(c.glyph_positions()) {
@@ -301,11 +303,14 @@ mod testler {
 
     #[test]
     fn turkce_harfler_dizilir() {
-        for y in [YaziTipi::Bebas, YaziTipi::Anton] {
+        for y in [YaziTipi::Bebas, YaziTipi::Anton, YaziTipi::Abril, YaziTipi::Courier, YaziTipi::Caveat, YaziTipi::Lobster] {
             let (h, en) = diz("İĞŞÇÖÜI'?!", y);
             assert_eq!(h.iter().map(|h| h.harf).collect::<String>(), "İĞŞÇÖÜI'?!");
             assert!(en > 2.0 && h.windows(2).all(|w| w[0].x < w[1].x));
-            assert!((diz("H", y).0[0].boy - 1.0).abs() < 0.01);
+            // Fırça yazıların harfi tam çizgide bitmez.
+            let pay = if matches!(y, YaziTipi::Bebas | YaziTipi::Anton) { 0.01 } else { 0.2 };
+            let boy = diz("H", y).0[0].boy;
+            assert!((boy - 1.0).abs() < pay, "{y:?} {boy}");
             assert!(diz("漢", y).0.is_empty());
         }
     }

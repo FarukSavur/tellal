@@ -1,7 +1,7 @@
 {
   "kimlik": "tellal",
   "ad": "Tellal",
-  "surum": "0.3.0",
+  "surum": "0.4.0",
   "program": "tellal",
   "uygulama_kimligi": "io.tellal.Tellal",
   "renk": ["#ffc02e", "#c4202c"],
@@ -16,39 +16,43 @@
   "ozellikler": {
     "tr": [
       "Sözlerin zamanını kendi bulur; bu iş bilgisayarında yapılır.",
+      "Şarkının tamamını ya da seçtiğin bölümünü video yapar; en iyi bölümü önerir.",
       "Kelimeler dev boyda girip uzaklaşır, çarpışır, düşer; sahne cam gibi kırılır.",
       "Önemli kelimelerde polis arabası, telefon, uçak gibi nesneler gelir; siren sözünde ışıklar yanar.",
       "İsteğe bağlı: Pixabay anahtarınla gerçek fotoğraf ve arka plan videosu kullanır, Claude anahtarınla görselleri sözlerin anlamına göre seçtirir. Claude'a sözlerin tamamı gönderilir.",
       "Nakaratı tanır; her seferinde biraz daha güçlü ve başka bir görselle gösterir.",
       "İsteğe bağlı okuma hızı göstergesi saniyede söylenen heceyi, toplamı ve rekoru gösterir.",
-      "Yatay veya dikey, 4K veya 1080p, saniyede 60 kare.",
-      "Karıştır düğmesi aynı şarkıyı başka sahne ve renklerle yeniden yapar."
+      "Yatay, dikey ya da ikisi birden, 4K veya 1080p, saniyede 60 kare.",
+      "Hızlı önizleme, karıştırma, kelime zamanı ve görsel düzeltme."
     ],
     "en": [
       "Finds the timing of the lyrics by itself, on your computer.",
+      "Makes a video of the whole song or the part you choose, and suggests the best part.",
       "Words fly in huge and recede, collide and fall; scenes shatter like glass.",
       "Objects such as a police car, a phone or a plane appear with important words; sirens light up the scene.",
       "Optional: with your Pixabay key it uses real photos and background videos, and with your Claude key the images are chosen by the meaning of the lyrics. The full lyrics are sent to Claude.",
       "Recognizes the chorus and makes it a little stronger each time, with another image.",
       "An optional gauge shows syllables per second, the total and the record.",
-      "Landscape or portrait, 4K or 1080p, at 60 frames per second.",
-      "Shuffle remakes the same song with other scenes and colors."
+      "Landscape, portrait or both, 4K or 1080p, at 60 frames per second.",
+      "Quick preview, shuffle, and correction of word timing and images."
     ]
   },
   "yenilikler": {
     "tr": [
-      "Giriş, ara ve çıkış artık hareketli sahnelerle geçer; söz yaklaşırken sahne gerilir.",
-      "Çıkışta şarkının bütün sözleri uçarak gelir ve şarkının adını örer.",
-      "Yeni seçenek: okuma hızı göstergesi. Saniyede söylenen heceyi, toplam heceyi ve rekoru videoda gösterir.",
-      "Görseller daha sık gelir; aynı kelime ya da nakarat her seferinde başka bir görsel alır.",
-      "Bazı görseller sözlerin arkasında dev boyda durur."
+      "Şarkının yalnız seçtiğin bölümünü video yap. Sözlerin tamamını da yapıştırsan yalnız orada söylenenler kullanılır.",
+      "En iyi 15, 30 ya da 60 saniyeyi Tellal önerir.",
+      "Hızlı önizleme: asıl videodan önce sonucu gör, beğenmezsen karıştır.",
+      "Düzeltme sayfası: kelimenin zamanını sürükleyerek düzelt, görselini değiştir, kaldır ya da ara.",
+      "Sıra: birkaç şarkıyı arka arkaya ya da aynı şarkıyı yatay ve dikey yap.",
+      "Yeni tarz: söz duvarı. Yeni görünüşler: neon, ayna zemin, gazete, harf içinde video, toza dönen sözler."
     ],
     "en": [
-      "Intros, breaks and outros now play as moving scenes, and tension builds as the lyrics approach.",
-      "In the outro all the lyrics fly in and weave the title of the song.",
-      "New option: a speed gauge that shows syllables per second, the total and the record in the video.",
-      "Images appear more often, and a repeated word or chorus gets another image each time.",
-      "Some images stand huge behind the words."
+      "Make a video of just the part you choose. Even with the full lyrics, only the words sung there are used.",
+      "Tellal suggests the best 15, 30 or 60 seconds.",
+      "Quick preview: see the result before the real video, and shuffle if you want another look.",
+      "Correction page: drag a word to fix its timing, and change, remove or search its image.",
+      "Queue: make several songs in a row, or the same song in landscape and portrait.",
+      "New style: word wall. New looks: neon, mirror floor, newspaper, video inside the letters, words that turn to dust."
     ]
   },
   "ekran": { "tr": "docs/ekran.png", "en": "docs/ekran-en.png" },

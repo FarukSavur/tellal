@@ -28,23 +28,35 @@ fn main() -> anyhow::Result<()> {
             };
             eprintln!("{a:?}");
             let kok = std::path::PathBuf::from(std::env::var("GORSEL")?);
-            tellal::gorseller::hazirla(&std::fs::read_to_string(y)?, &a, &kok, a_tohum, &|_| ())
+            tellal::gorseller::hazirla(&std::fs::read_to_string(y)?, None, &[], &a, &kok, a_tohum, &|_| ())
         }
         Err(_) => Default::default(),
     };
+    // FILM=dosya.film ve FILMLER=0,12,30: film bu sıradaki kelimelerle başlar.
+    let mut g = g;
+    if let (Ok(y), Ok(l)) = (std::env::var("FILM"), std::env::var("FILMLER")) {
+        g.filmler = vec![tellal::cizim::film::Film::oku(y.as_ref())?];
+        g.zeminler = l.split(',').map(|k| (k.parse().unwrap(), 0)).collect();
+    }
     eprintln!("{} görsel, {} fotoğraf, {:?} film, {:?}", g.gorseller.len(), g.fotolar.len(), g.zeminler, g.uyari);
     // SARKI verilirse şekiller onun sesiyle oynar; HIZ göstergeyi açar.
     let ses = std::env::var("SARKI").ok().and_then(|y| tellal::ses::oku(y.as_ref(), 22050, 1).ok());
     let ses = ses.map(|o| sahne::ses::Ses::olc(&o, 22050));
-    let sus = sahne::gorsel::Sus { ses: ses.as_ref(), hiz: std::env::var("HIZ").is_ok(), ..g.sus() };
+    // DUVAR verilirse söz duvarı tarzı.
+    let tarz = if std::env::var("DUVAR").is_ok() { sahne::Tarz::Duvar } else { sahne::Tarz::Karisik };
+    let sus = sahne::gorsel::Sus { ses: ses.as_ref(), hiz: std::env::var("HIZ").is_ok(), tarz, ..g.sus() };
     let k = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, b, a_tohum, &baslik, sus);
     if a[4] == "liste" {
         for s in &k.sahneler {
             let ad = format!("{:?}", s.tur);
             let ad: String = ad.chars().take_while(|c| c.is_alphabetic()).collect();
             let soz: Vec<_> = s.sozcukler.iter().map(|w| format!("{:?}", w.giris)).collect();
-            let ad = if let sahne::Tur::Ara(a) = &s.tur { format!("{ad}:{:?}", a.hava) } else { ad };
-            println!("{:.2}-{:.2} {ad}{} p{} {:?} {}", s.bas, s.son, if s.nesne.is_some() { "+N" } else { "" }, s.palet, s.cikis, soz.join(" "));
+            let ad = match &s.tur {
+                sahne::Tur::Ara(a) => format!("{ad}:{:?}", a.hava),
+                sahne::Tur::Pano(p, _) => format!("{ad}:{p:?}"),
+                _ => ad,
+            };
+            println!("{:.2}-{:.2} {ad}{} {:?} p{} {:?} {}", s.bas, s.son, if !s.nesneler.is_empty() { "+N" } else { "" }, s.yuzey, s.palet, s.cikis, soz.join(" "));
         }
         return Ok(());
     }
@@ -62,6 +74,8 @@ fn main() -> anyhow::Result<()> {
                 Ok(a) => a.split_once('-').map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap(),
                 Err(_) => (0.0, s.sure),
             },
+            kayma: None,
+            fps: 60,
         };
         println!("{}", tellal::kayit::kaydet(&i, &mut |_| true)?.display());
         return Ok(());

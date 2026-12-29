@@ -11,9 +11,10 @@ use crate::soz::{self, Kelime};
 use crate::yonetmen::{self, Hareket, Plan, Secim};
 use crate::sozluk;
 use anyhow::{Result, anyhow};
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::HashMap;
-use std::path::Path;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
@@ -28,10 +29,80 @@ const DENEME: usize = 6;
 /// Aynı anda sürdürülen arama sayısı.
 const KOL: usize = 6;
 
+/// Kullanıcının bir kelimenin görseline yaptığı değişiklik.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Degisim {
+    /// Videodaki kelimenin sırası.
+    pub kelime: usize,
+    /// Pixabay numarası; yoksa o kelimede görsel istenmiyor.
+    pub foto: Option<u64>,
+}
+
+/// Bir kelimede ekrana gelen görselin arayüzde gösterilecek özeti.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Gorunen {
+    pub kelime: usize,
+    /// Çizili siluetin numarası yoktur.
+    pub foto: Option<u64>,
+}
+
+/// İndirilen fotoğrafın önbellekteki yeri.
+pub fn foto_yolu(kok: &Path, id: u64) -> PathBuf {
+    kok.join(format!("{id}.gorsel"))
+}
+
+/// Görsel önbelleğinin klasörü.
+pub fn klasor() -> PathBuf {
+    modeller::onbellek().join("gorsel")
+}
+
+/// Arayüzdeki arama: bulunan fotoğraflardan işe yarayanlar iner, numaraları döner.
+pub fn sec_ve_indir(anahtar: &str, sorgu: &str, kok: &Path, adet: usize) -> Result<Vec<u64>> {
+    let p = Pixabay::yeni(anahtar)?;
+    let mut hepsi = ara(&p, sorgu, kok)?;
+    // Kullanıcı aramayı Türkçe de yazabilir.
+    if hepsi.len() < adet {
+        hepsi.extend(sakla(kok, &format!("{sorgu}|foto|60|tr"), || {
+            p.ara(sorgu, &[("image_type", "photo"), ("colors", "transparent"), ("per_page", "60"), ("lang", "tr")])
+        })?);
+    }
+    let mut l = sirala(hepsi.clone(), sorgu, 0);
+    // Etiketi tam uymayanlar da sona eklenir: seçimi kullanıcı yapıyor.
+    for b in hepsi {
+        if l.iter().all(|x| x.id != b.id) {
+            l.push(b);
+        }
+    }
+    l.truncate(adet * 2);
+    let sonuc = Mutex::new(Vec::new());
+    let sira = Mutex::new(l.iter().enumerate());
+    std::thread::scope(|s| {
+        for _ in 0..KOL {
+            s.spawn(|| {
+                loop {
+                    let Some((i, b)) = sira.lock().unwrap().next() else { return };
+                    if sonuc.lock().unwrap().len() >= adet || p.tukendi() {
+                        return;
+                    }
+                    if matches!(foto_al(&p, b, kok), Ok(Ok(_))) {
+                        sonuc.lock().unwrap().push((i, b.id));
+                    }
+                }
+            });
+        }
+    });
+    let mut s = sonuc.into_inner().unwrap();
+    s.sort();
+    s.truncate(adet);
+    Ok(s.into_iter().map(|x| x.1).collect())
+}
+
 #[derive(Default)]
 pub struct Hazir {
     pub gorseller: Vec<Gorsel>,
     pub fotolar: Vec<Foto>,
+    /// Fotoğrafların Pixabay numaraları, aynı sırayla.
+    pub kimlikler: Vec<u64>,
     /// Kelime sırası ve film sırası.
     pub zeminler: Vec<(usize, u16)>,
     pub filmler: Vec<Film>,
@@ -42,6 +113,29 @@ pub struct Hazir {
 impl Hazir {
     pub fn sus(&self) -> Sus<'_> {
         Sus { gorseller: &self.gorseller, zeminler: &self.zeminler, ..Default::default() }
+    }
+
+    /// Kurguda gerçekten görünen görseller.
+    pub fn gorunenler(&self, kelimeler: &[usize]) -> Vec<Gorunen> {
+        let foto = |k: &Gorsel| match k.kaynak {
+            Some((Kaynak::Foto(n), _)) => self.kimlikler.get(usize::from(n)).copied(),
+            _ => None,
+        };
+        self.gorseller.iter().filter(|g| kelimeler.contains(&g.kelime)).map(|g| Gorunen { kelime: g.kelime, foto: foto(g) }).collect()
+    }
+
+    fn degistir(&mut self, d: &Degisim, kok: &Path) {
+        let eski = self.gorseller.iter().position(|g| g.kelime == d.kelime).map(|i| self.gorseller.remove(i));
+        let Some(id) = d.foto else { return };
+        // Dosya silinmişse kelime görselsiz kalır.
+        let Some(f) = std::fs::read(foto_yolu(kok, id)).ok().and_then(|v| Foto::yeni(&v).ok()) else { return };
+        let kaynak = Some((Kaynak::Foto(self.fotolar.len() as u16), f.boyut));
+        self.fotolar.push(f);
+        self.kimlikler.push(id);
+        const SIRA: [Hareket; 4] = [Hareket::Otur, Hareket::Atar, Hareket::Ucar, Hareket::Duser];
+        let (hareket, siren) = eski.map_or((SIRA[d.kelime % SIRA.len()], false), |g| (g.hareket, g.siren));
+        self.gorseller.push(Gorsel { kelime: d.kelime, kaynak, hareket, siren, elle: true });
+        self.gorseller.sort_by_key(|g| g.kelime);
     }
 }
 
@@ -166,7 +260,7 @@ fn sirala(b: Vec<Bulunan>, sorgu: &str, tohum: u64) -> Vec<Bulunan> {
 
 /// Görseli önbellekten ya da ağdan alıp keser. İç hata yalnız bu görselin işe yaramadığını söyler.
 fn foto_al(p: &Pixabay, b: &Bulunan, kok: &Path) -> Result<Result<Foto>> {
-    let y = kok.join(format!("{}.gorsel", b.id));
+    let y = foto_yolu(kok, b.id);
     let v = match std::fs::read(&y) {
         Ok(v) => v,
         Err(_) => {
@@ -185,7 +279,7 @@ fn foto_al(p: &Pixabay, b: &Bulunan, kok: &Path) -> Result<Result<Foto>> {
 
 /// Önce tam ad, yetmezse genel ad denenir. Çizimler oyuncak gibi durduğundan yalnız fotoğraf aranır.
 /// Söz yineleniyorsa her gelişine ayrı fotoğraf bulunur.
-fn foto_bul(p: &Pixabay, s: &Secim, adet: usize, kok: &Path, tohum: u64) -> Result<Vec<Foto>> {
+fn foto_bul(p: &Pixabay, s: &Secim, adet: usize, kok: &Path, tohum: u64) -> Result<Vec<(u64, Foto)>> {
     let mut l: Vec<(u64, Foto)> = Vec::new();
     for sorgu in [&s.arama, &s.yedek] {
         if sorgu.trim().is_empty() {
@@ -211,7 +305,7 @@ fn foto_bul(p: &Pixabay, s: &Secim, adet: usize, kok: &Path, tohum: u64) -> Resu
             }
         }
     }
-    Ok(l.into_iter().map(|x| x.1).collect())
+    Ok(l)
 }
 
 /// Aynı görselin `tur`. yeniden gelişindeki hareketi; ilkinde kendi hareketidir.
@@ -225,20 +319,34 @@ fn baska_hareket(h: Hareket, tur: usize) -> Hareket {
     *l.nth(tur - 1).unwrap_or(&Otur)
 }
 
-pub fn hazirla(sozler: &str, a: &Anahtarlar, kok: &Path, tohum: u64, ilerleme: &(dyn Fn(f32) + Sync)) -> Hazir {
-    let k = soz::coz(sozler);
+/// Videoda yalnız `kapsam` kelimeleri varsa plan bütün sözlerle kurulur, yalnız onların görselleri iner.
+pub fn hazirla(
+    sozler: &str,
+    kapsam: Option<Range<usize>>,
+    degisen: &[Degisim],
+    a: &Anahtarlar,
+    kok: &Path,
+    tohum: u64,
+    ilerleme: &(dyn Fn(f32) + Sync),
+) -> Hazir {
+    let mut k = soz::coz(sozler);
     let mut h = Hazir::default();
     if a.kilitli {
         h.uyari = Some("Anahtarlık açılamadı; görseller anahtarlar olmadan seçildi.".into());
     }
     ilerleme(0.0);
-    let Plan { secimler, zeminler } = match &a.claude {
+    let mut plan = match &a.claude {
         Some(c) if !k.is_empty() => claude_sec(c, &k, kok).unwrap_or_else(|e| {
             h.uyari = Some(e.to_string());
             sozluk::sec(&k)
         }),
         _ => sozluk::sec(&k),
     };
+    if let Some(r) = kapsam {
+        k = k[r.start.min(k.len())..r.end.min(k.len())].to_vec();
+        kapsa(&mut plan, r);
+    }
+    let Plan { secimler, zeminler } = plan;
     ilerleme(0.3);
     // Her ayrı arama ve şarkıda kaç kez geçtiği.
     let mut farkli: Vec<(&Secim, usize)> = Vec::new();
@@ -253,7 +361,7 @@ pub fn hazirla(sozler: &str, a: &Anahtarlar, kok: &Path, tohum: u64, ilerleme: &
     while farkli.iter().map(|f| f.1).sum::<usize>() > EN_COK {
         farkli.iter_mut().max_by_key(|f| f.1).unwrap().1 -= 1;
     }
-    let mut bulunan: Vec<Vec<Foto>> = farkli.iter().map(|_| Vec::new()).collect();
+    let mut bulunan: Vec<Vec<(u64, Foto)>> = farkli.iter().map(|_| Vec::new()).collect();
     if let Some(p) = a.pixabay.as_ref().and_then(|p| Pixabay::yeni(p).ok()) {
         // Filmler azdır ve bütün zemini doldurur; aramaları önce başlar.
         let mut adlar: Vec<&str> = Vec::new();
@@ -313,8 +421,9 @@ pub fn hazirla(sozler: &str, a: &Anahtarlar, kok: &Path, tohum: u64, ilerleme: &
                 .collect()
         } else {
             f.into_iter()
-                .map(|f| {
+                .map(|(id, f)| {
                     let k = (Kaynak::Foto(h.fotolar.len() as u16), f.boyut);
+                    h.kimlikler.push(id);
                     h.fotolar.push(f);
                     k
                 })
@@ -331,11 +440,26 @@ pub fn hazirla(sozler: &str, a: &Anahtarlar, kok: &Path, tohum: u64, ilerleme: &
         let hareket = if l.is_empty() || s.siren { s.hareket } else { baska_hareket(s.hareket, *n / l.len()) };
         *n += 1;
         if k.is_some() || s.siren {
-            h.gorseller.push(Gorsel { kelime: s.kelime, kaynak: k, hareket, siren: s.siren });
+            h.gorseller.push(Gorsel { kelime: s.kelime, kaynak: k, hareket, siren: s.siren, elle: false });
         }
+    }
+    for d in degisen {
+        h.degistir(d, kok);
     }
     ilerleme(1.0);
     h
+}
+
+/// Planı kelime aralığına indirir; numaralar aralığın başından sayılır.
+fn kapsa(p: &mut Plan, r: Range<usize>) {
+    // Bölüm başlarken süren zemin görüntüsü ilk kelimeyle gelir.
+    if let Some(z) = p.zeminler.iter_mut().rev().find(|z| z.kelime <= r.start) {
+        z.kelime = r.start;
+    }
+    p.zeminler.retain(|z| r.contains(&z.kelime));
+    p.secimler.retain(|s| r.contains(&s.kelime));
+    p.zeminler.iter_mut().for_each(|z| z.kelime -= r.start);
+    p.secimler.iter_mut().for_each(|s| s.kelime -= r.start);
 }
 
 #[cfg(test)]
@@ -345,10 +469,28 @@ mod testler {
     #[test]
     fn anahtarsiz_siluet_kullanilir() {
         let g = tempfile::tempdir().unwrap();
-        let h = hazirla("Polis geldi kapıya\nyürüdüm gittim", &Anahtarlar::default(), g.path(), 1, &|_| ());
+        let h = hazirla("Polis geldi kapıya\nyürüdüm gittim", None, &[], &Anahtarlar::default(), g.path(), 1, &|_| ());
         assert_eq!(h.gorseller.iter().map(|g| (g.kelime, g.siren)).collect::<Vec<_>>(), [(0, true), (2, false)]);
         assert!(h.fotolar.is_empty() && h.uyari.is_none());
         assert!(matches!(h.gorseller[0].kaynak, Some((Kaynak::Siluet(_), _))));
+    }
+
+    #[test]
+    fn bolum_ve_elle_secilen_gorsel() {
+        let g = tempfile::tempdir().unwrap();
+        std::fs::write(foto_yolu(g.path(), 7), foto::ornek_png()).unwrap();
+        let hazir = |d: &[Degisim]| {
+            hazirla("kurt gördüm\npolis geldi\nyürüdüm gittim", Some(2..6), d, &Anahtarlar::default(), g.path(), 1, &|_| ())
+        };
+        // Yalnız bölümün sözleri; numaralar bölümün başından sayılır.
+        assert_eq!(hazir(&[]).gorseller.iter().map(|g| g.kelime).collect::<Vec<_>>(), [0]);
+        let d = |kelime, foto| Degisim { kelime, foto };
+        let h = hazir(&[d(0, None), d(3, Some(7)), d(2, Some(99))]);
+        assert_eq!(h.gorunenler(&[0, 1, 2, 3]), [Gorunen { kelime: 3, foto: Some(7) }]);
+        assert!(h.gorseller[0].elle && h.gorunenler(&[1]).is_empty());
+        let mut p = Plan { zeminler: [1, 3, 9].map(|kelime| yonetmen::Zemin { kelime, arama: "x".into() }).into(), ..Default::default() };
+        kapsa(&mut p, 2..6);
+        assert_eq!(p.zeminler.iter().map(|z| z.kelime).collect::<Vec<_>>(), [0, 1]);
     }
 
     #[test]
@@ -367,7 +509,7 @@ mod testler {
         assert_eq!(foto_bul(&p, s, 3, g.path(), 0).unwrap().len(), 3);
 
         // Fotoğraf yokken aynı siluet başka hareketlerle gelir.
-        let h = hazirla("kurt\nkurt\nkurt\nkurt", &Anahtarlar::default(), g.path(), 1, &|_| ());
+        let h = hazirla("kurt\nkurt\nkurt\nkurt", None, &[], &Anahtarlar::default(), g.path(), 1, &|_| ());
         let hareketler: Vec<_> = h.gorseller.iter().map(|g| g.hareket).collect();
         assert_eq!(hareketler, [Hareket::Otur, Hareket::Atar, Hareket::Yagar, Hareket::Ucar]);
     }

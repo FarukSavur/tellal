@@ -14,7 +14,11 @@ pub fn dinle(vokal: &[f32], klasor: &Path) -> Result<Option<Vec<(String, f32)>>>
     let Some((program, model)) = modeller::whisper() else {
         return Ok(None);
     };
-    let (girdi, cikti) = (klasor.join("w.wav"), klasor.join("w"));
+    let (girdi, cikti) = {
+        // Aynı şarkıda iki iş birden yürüyebilir.
+        let ad = format!("w{}", std::process::id());
+        (klasor.join(format!("{ad}.wav")), klasor.join(ad))
+    };
     ayir::wav(&girdi, vokal, hizala::HZ, 1)?;
     let c = surec::komut(program)
         .arg("-m")
@@ -29,7 +33,7 @@ pub fn dinle(vokal: &[f32], klasor: &Path) -> Result<Option<Vec<(String, f32)>>>
     if !c.status.success() {
         bail!("Whisper durdu: {}", String::from_utf8_lossy(&c.stderr));
     }
-    let json = klasor.join("w.json");
+    let json = cikti.with_extension("json");
     let metin = String::from_utf8_lossy(&std::fs::read(&json)?).into_owned();
     let _ = std::fs::remove_file(json);
     coz(&metin).map(Some)

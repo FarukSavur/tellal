@@ -84,8 +84,17 @@ fn oku(uv: vec2f) -> vec3f {
     let m = t.uv - 0.5;
     // Işıksız gösterge (eksi alfa) mercek kusurlarından etkilenmez: küçük yazıları okunur kalır.
     let net = step(textureSampleLevel(a, s, t.uv, 0.0).a, -0.3);
-    let kay = (m * dot(m, m) * g.efekt.y * 0.09 + vec2f(g.efekt.y * 0.0015, 0.0)) * (1.0 - net);
-    var r = vec3f(oku(t.uv + kay).r, oku(t.uv).g, oku(t.uv - kay).b);
+    let kay = (m * dot(m, m) * g.efekt.y * 0.09 + vec2f(g.efekt.y * 0.0015 + g.efekt.w * 0.014, 0.0)) * (1.0 - net);
+    // Bozulan yayın gibi: yatay şeritler saniyede on beş kez rastgele kayar.
+    var uv = t.uv;
+    if g.efekt.w > 0.01 {
+        let an = floor(g.ek.w * 15.0);
+        let serit = floor(uv.y * mix(9.0, 30.0, rast(vec2f(an, 1.0))));
+        let kopuk = step(1.0 - g.efekt.w * 0.75, rast(vec2f(serit + 7.0, an + 3.0)));
+        uv.x += (rast(vec2f(serit, an)) - 0.5) * 0.24 * g.efekt.w * kopuk * (1.0 - net);
+        uv.x = clamp(uv.x, 0.0, 1.0);
+    }
+    var r = vec3f(oku(uv + kay).r, oku(uv).g, oku(uv - kay).b);
     r += textureSampleLevel(c, s, t.uv, 0.0).rgb * 0.10;
     let en = g.ek.z;
     let v = m * vec2f(max(en, 1.0), max(1.0 / en, 1.0)) / max(max(en, 1.0 / en) * 0.72, 1.0);

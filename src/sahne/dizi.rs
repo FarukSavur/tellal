@@ -2,10 +2,11 @@
 
 use super::ara::{Ara, Hava};
 use super::gorsel::{Gorsel, Kaynak, Nesne, Sus, bol};
+use super::gezi::Gezi;
 use super::hiz::Hiz;
 use super::fizik::{self, Cikis, Cisim, Iz};
-use super::oyun::{CARPMA_SURE, CARPMA_X, Devir, Giris, ONCE, Pano, PanoTuru, Sahne, Sozcuk, Tas, Tur};
-use super::{Baslik, Bicim, Kurgu, Sacilma, arac::*, yerlesim};
+use super::oyun::{CARPMA_SURE, CARPMA_X, Devir, Giris, ONCE, Pano, PanoTuru, Sahne, Sozcuk, Tas, Tur, Yuzey};
+use super::{Baslik, Bicim, Kurgu, Sacilma, Tarz, arac::*, yerlesim};
 use crate::cizim::kare::{Bicimli, YaziTipi};
 use crate::cizim::yazi;
 use crate::proje::Zamanli;
@@ -68,6 +69,46 @@ fn grupla(z: &[Zamanli]) -> Vec<Range<usize>> {
     son
 }
 
+/// Komşu grupları söz duvarı olacak uzun gruplara toplar; `true` olan grup duvardır.
+fn duvarla(z: &[Zamanli], gruplar: Vec<Range<usize>>, tarz: Tarz, tohum: u64) -> Vec<(Range<usize>, bool)> {
+    let bosluk = |i: usize| if i == 0 { 99.0 } else { z[i].bas - z[i - 1].son };
+    let mut l: Vec<(Range<usize>, bool)> = Vec::new();
+    if tarz == Tarz::Duvar {
+        for g in gruplar {
+            let ara = bosluk(g.start);
+            match l.last_mut() {
+                // Kısa duvar bir şey anlatmaz, uzunu ekrana sığmaz; aradaki duraklar bölünme yeridir.
+                Some((o, _)) if ara < UZUN && o.len() + g.len() <= 30 && (o.len() < 12 || o.len() < 20 && ara < 0.5) => o.end = g.end,
+                _ => l.push((g, true)),
+            }
+        }
+        return l;
+    }
+    // Karışık tarzda arada bir, yinelenmeyen iki üç satırdan kısa bir duvar kurulur.
+    let anahtar = |g: &Range<usize>| z[g.clone()].iter().map(|k| soz::sade(&k.metin)).collect::<Vec<_>>();
+    let tek: Vec<bool> = {
+        let a: Vec<_> = gruplar.iter().map(anahtar).collect();
+        a.iter().map(|x| a.iter().filter(|y| *y == x).count() == 1).collect()
+    };
+    let mut r = Rast::yeni(tohum ^ 0xd0);
+    let (mut i, mut son) = (0, 0);
+    while i < gruplar.len() {
+        let mut j = i + 1;
+        while j < gruplar.len() && j < i + 3 && tek[i] && tek[j] && bosluk(gruplar[j].start) < 0.8 {
+            j += 1;
+        }
+        let g = gruplar[i].start..gruplar[j - 1].end;
+        if j > i + 1 && (8..=26).contains(&g.len()) && i >= son + 4 && r.oran() < 0.30 {
+            l.push((g, true));
+            (i, son) = (j, j);
+        } else {
+            l.push((gruplar[i].clone(), false));
+            i += 1;
+        }
+    }
+    l
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Secim {
     Blok,
@@ -76,6 +117,7 @@ enum Secim {
     Halka,
     Dev,
     Pano(PanoTuru),
+    Gezi,
 }
 
 /// Sözü konuşma balonuna, telefona ya da tabelaya yazdıran kelimeler.
@@ -87,6 +129,8 @@ fn pano_sozu(sade: &str) -> Option<PanoTuru> {
         Some(PanoTuru::Telefon)
     } else if soz_kokten(sade, &["sokak", "sokağ", "cadde", "mahalle", "şehir", "şehr", "durak", "durağ", "dükkan", "istanbul", "ankara"]) {
         Some(PanoTuru::Tabela)
+    } else if soz_kokten(sade, &["gazete", "haber", "manşet", "duyur", "ilan"]) {
+        Some(PanoTuru::Gazete)
     } else {
         None
     }
@@ -207,7 +251,7 @@ impl Kurucu<'_> {
         let (n, a) = (s.len(), self.aralik(s));
         let sure = self.z[s.end - 1].son - self.z[s.start].bas;
         match t {
-            Secim::Blok => true,
+            Secim::Blok | Secim::Gezi => true,
             Secim::Dev => n <= 2 && sure > 0.55,
             Secim::Carpisma => (2..=6).contains(&n) && a >= 0.30,
             Secim::Tunel => (3..=8).contains(&n) && a >= 0.30,
@@ -216,7 +260,7 @@ impl Kurucu<'_> {
         }
     }
 
-    fn kur(&self, s: Range<usize>, secim: Secim, palet: usize, tohum: u64) -> Sahne {
+    fn kur(&self, s: Range<usize>, secim: Secim, (palet, yuzey): (usize, Yuzey), tohum: u64) -> Sahne {
         let mut r = Rast::yeni(tohum);
         let p = &PALETLER[palet];
         let yazi = if r.oran() < 0.72 { YaziTipi::Bebas } else { YaziTipi::Anton };
@@ -236,7 +280,8 @@ impl Kurucu<'_> {
         let metin = self.metin(s.clone());
         let mut taslar = Vec::new();
         let derin = r.ara(0.28, 0.5);
-        let duz = |g: bool| (g, derin, 0);
+        // Neon harfin yalnız çizgisi vardır.
+        let duz = |g: bool| (g || yuzey == Yuzey::Neon, derin, 0);
         let tek = |k: usize, alan: Vec2, r: &mut Rast| yerlesim::blok(&metin[k..=k], yazi, alan, r);
 
         let tur = match secim {
@@ -293,7 +338,7 @@ impl Kurucu<'_> {
                 for (i, y) in y.iter().enumerate() {
                     (soz_[i].merkez, soz_[i].boyut) = kutu(y);
                     soz_[i].giris = if soz_[i].etki.is_some() { soz_[i].giris } else { r.sec(&[Giris::Uzaklas, Giris::Dus, Giris::Dondur]) };
-                    tas_ekle(&mut taslar, i, y, yazi, Vec2::ZERO, renkler[i], (false, 0.45, 0));
+                    tas_ekle(&mut taslar, i, y, yazi, Vec2::ZERO, renkler[i], (yuzey == Yuzey::Neon, 0.45, 0));
                     for k in 1..=3 {
                         tas_ekle(&mut taslar, i, y, yazi, Vec2::ZERO, renk(p.vurgu[k % 2]), (true, 0.05, k));
                     }
@@ -372,6 +417,37 @@ impl Kurucu<'_> {
                         panolar.push(Pano { kelimeler: k.clone(), mil, yan });
                         yazilar.push((k, y, m, ustune(c)));
                     }
+                } else if tur == PanoTuru::Gazete {
+                    let dis = if yatay { Vec2::new(12.4, 8.2) } else { Vec2::new(8.6, 12.0) };
+                    let (kagit, murekkep) = (renk(0xe6dcc4), renk(0x1b1916));
+                    koy(0, '0', Vec3::Z * -0.4, dis.x, dis.y, 0.10, kagit);
+                    let cizgi = |x: f32, y: f32, en: f32, kalin: f32| (Vec3::new(x, y, -0.33), en, kalin);
+                    let mut cizgiler = vec![
+                        cizgi(0.0, dis.y / 2.0 - 0.55, dis.x - 1.0, 0.22),
+                        cizgi(0.0, dis.y / 2.0 - 0.85, dis.x - 1.0, 0.1),
+                    ];
+                    let (sutun, en_az) = if yatay { (4, 4) } else { (3, 6) };
+                    let ust = dis.y / 2.0 - 1.15;
+                    let alan = Vec2::new(dis.x - 1.2, dis.y - 1.15 - 0.95 - en_az as f32 * 0.32);
+                    let y = yerlesim::blok(&metin, YaziTipi::Abril, alan, &mut r);
+                    let (tepe, taban) = y.iter().fold((f32::MIN, f32::MAX), |(t, a), k| (t.max(k.sol.y + k.boy), a.min(k.sol.y)));
+                    let yuk = tepe - taban;
+                    let m = Vec2::new(0.0, ust - 0.15 - tepe);
+                    // Başlıktan kalan yeri okunmayan sütunlar doldurur.
+                    let satir = (((ust - 0.6 - yuk) - (0.5 - dis.y / 2.0)) / 0.32).max(en_az as f32) as usize;
+                    let en = (dis.x - 1.0 - 0.4 * (sutun - 1) as f32) / sutun as f32;
+                    for i in 0..sutun {
+                        for j in 0..satir {
+                            let boy = if j + 1 == satir { en * r.ara(0.4, 0.8) } else { en };
+                            let x = -dis.x / 2.0 + 0.5 + i as f32 * (en + 0.4) + boy / 2.0;
+                            cizgiler.push(cizgi(x, -dis.y / 2.0 + 0.5 + (satir - 1 - j) as f32 * 0.32, boy, 0.1));
+                        }
+                    }
+                    for (yer, en, kalin) in cizgiler {
+                        koy(0, '0', yer, en, kalin, 0.04, murekkep.lerp(kagit, if kalin > 0.15 { 0.0 } else { 0.45 }));
+                    }
+                    panolar.push(Pano { kelimeler: 0..s.len(), mil: Vec3::ZERO, yan });
+                    yazilar.push((0..s.len(), y, m, murekkep));
                 } else {
                     let tabela = tur == PanoTuru::Tabela;
                     let dis = match (tabela, yatay) {
@@ -414,10 +490,57 @@ impl Kurucu<'_> {
                         soz_[i].boyut = boy;
                         let c = if self.z[s.start + i].geri { c * 0.6 + vurgu * 0.2 } else { c };
                         // İnce harfler levhanın üstünde kabartma gibi durur.
+                        let yazi = if tur == PanoTuru::Gazete { YaziTipi::Abril } else { yazi };
                         tas_ekle(&mut taslar, i, y, yazi, m, c, (false, 0.10, 0));
                     }
                 }
                 Tur::Pano(tur, panolar)
+            }
+            Secim::Gezi => {
+                // Yakın söylenen bir ila üç kelime birlikte okunur.
+                let mut obek: Vec<Range<usize>> = Vec::new();
+                for i in 0..s.len() {
+                    let (k, once) = (s.start + i, s.start + i.saturating_sub(1));
+                    match obek.last_mut() {
+                        Some(o)
+                            if o.len() < 3
+                                && self.z[k].satir == self.z[once].satir
+                                && self.z[k].bas - self.z[s.start + o.start].bas < 0.55 =>
+                        {
+                            o.end = i + 1;
+                        }
+                        _ => obek.push(i..i + 1),
+                    }
+                }
+                use YaziTipi::*;
+                let mut onceki = Anton;
+                let mut duzen = Vec::new();
+                for o in obek {
+                    let yazi = loop {
+                        let y = r.sec(&[Anton, Anton, Bebas, Abril, Abril, Courier, Caveat, Lobster]);
+                        if y != onceki || y == Anton {
+                            break y;
+                        }
+                    };
+                    onceki = yazi;
+                    // Büyük harfle okunmayan yazılar küçük harfle dizilir.
+                    let kucuk = matches!(yazi, Courier | Caveat | Lobster) || r.oran() < 0.35;
+                    let m: Vec<String> = metin[o.clone()].iter().map(|k| if kucuk { soz::kucult(k) } else { k.clone() }).collect();
+                    let alan = self.alan * Vec2::new(0.88, if o.len() == 1 { 0.42 } else { 0.72 });
+                    let y = yerlesim::blok(&m, yazi, alan, &mut r);
+                    for (i, y) in o.clone().zip(&y) {
+                        (soz_[i].merkez, soz_[i].boyut) = kutu(y);
+                        if soz_[i].etki.is_none() {
+                            soz_[i].giris = r.sec(&[Giris::Uzaklas, Giris::Daktilo, Giris::Kapak, Giris::Topla]);
+                        }
+                        let ince = matches!(yazi, Courier | Caveat | Lobster);
+                        let ek = (self.z[s.start + i].geri && !ince, if ince { 0.12 } else { 0.22 }, 0);
+                        tas_ekle(&mut taslar, i, y, yazi, Vec2::ZERO, renkler[i], ek);
+                    }
+                    let anlar = (soz_[o.start].bas, soz_[o.end - 1].bas);
+                    duzen.push((anlar, o, blok_kutusu(&y) + Vec2::Y * if kucuk { 0.5 } else { 0.0 }));
+                }
+                Tur::Gezi(Gezi::yeni(duzen, self.alan, &mut r))
             }
             Secim::Halka => {
                 let yaricap = if self.bicim == Bicim::Yatay { 6.4 } else { 4.3 };
@@ -446,7 +569,9 @@ impl Kurucu<'_> {
             sozcukler: soz_,
             taslar,
             palet,
-            nesne: None,
+            yuzey,
+            ayna: 0.0,
+            nesneler: Vec::new(),
             kay: Vec3::ZERO,
             akar: false,
             zemin: None,
@@ -507,7 +632,7 @@ impl Kurucu<'_> {
         let galeri = galeri
             .iter()
             .map(|&k| {
-                let g = Gorsel { kelime: 0, kaynak: Some(k), hareket: Hareket::Otur, siren: false };
+                let g = Gorsel { kelime: 0, kaynak: Some(k), hareket: Hareket::Otur, siren: false, elle: false };
                 Nesne::yeni(&g, k, self.bicim, Vec3::ZERO, (bas, son), p, r.sayi())
             })
             .collect();
@@ -519,7 +644,9 @@ impl Kurucu<'_> {
             sozcukler,
             taslar,
             palet,
-            nesne: None,
+            yuzey: Yuzey::Duz,
+            ayna: 0.0,
+            nesneler: Vec::new(),
             kay: Vec3::ZERO,
             akar: true,
             zemin: None,
@@ -581,11 +708,13 @@ pub fn kur(
     bicim: Bicim,
     tohum: u64,
     baslik: &Baslik,
-    Sus { gorseller, zeminler, ses, hiz }: Sus,
+    Sus { gorseller, zeminler, ses, hiz, tarz }: Sus,
 ) -> Kurgu {
     let mut k = Kurucu { z, bicim, alan: bicim.alan() };
     let mut r = Rast::yeni(tohum);
-    let gruplar = grupla(z);
+    let (gruplar, duvarlar): (Vec<_>, Vec<_>) = duvarla(z, grupla(z), tarz, tohum).into_iter().unzip();
+    // Söz duvarı tarzında bütün sahneler aynı koyu zemindedir.
+    let boya = |p: usize| if tarz == Tarz::Duvar { KOYU + (tohum % 2) as usize } else { p };
     let anahtar = |g: &Range<usize>| -> String {
         z[g.clone()].iter().map(|k| soz::sade(&k.metin)).collect::<Vec<_>>().join(" ")
     };
@@ -593,8 +722,8 @@ pub fn kur(
     for g in &gruplar {
         *sayi.entry(anahtar(g)).or_default() += 1;
     }
-    let nakarat_paleti = r.sayi() as usize % PALETLER.len();
-    let mut palet = (nakarat_paleti + 1 + r.sayi() as usize % (PALETLER.len() - 1)) % PALETLER.len();
+    let nakarat_paleti = r.sayi() as usize % RENKLI;
+    let mut palet = (nakarat_paleti + 1 + r.sayi() as usize % (RENKLI - 1)) % RENKLI;
     let mut kalan = 2 + r.sayi() % 3;
     let mut secimler: HashMap<String, Secim> = HashMap::new();
     let mut gorulen: HashMap<String, usize> = HashMap::new();
@@ -619,7 +748,7 @@ pub fn kur(
         let mut gr = Rast::yeni(if nakarat { tohum ^ karma(&a) } else { tohum ^ (n as u64 + 1) << 24 });
         let sec = |gr: &mut Rast| {
             let mut aday = vec![Secim::Blok, Secim::Blok];
-            let pano = Secim::Pano(gr.sec(&[PanoTuru::Balon, PanoTuru::Balon, PanoTuru::Telefon, PanoTuru::Tabela]));
+            let pano = Secim::Pano(gr.sec(&[PanoTuru::Balon, PanoTuru::Balon, PanoTuru::Telefon, PanoTuru::Tabela, PanoTuru::Gazete]));
             for (t, agirlik) in [(Secim::Dev, 4), (Secim::Carpisma, 3), (Secim::Tunel, 2), (Secim::Halka, 2), (pano, 1)] {
                 if k.uygun(g, t) && (nakarat || t != onceki) {
                     aday.extend(vec![t; agirlik]);
@@ -632,10 +761,17 @@ pub fn kur(
         } else {
             sec(&mut gr)
         };
+        if duvarlar[n] {
+            secim = Secim::Gezi;
+        }
         let siren = gorseller.iter().find(|x| x.siren && g.contains(&x.kelime));
-        let gorsel = siren
+        // Kullanıcının seçtiği görsel hepsinden önce gelir.
+        let gorsel = gorseller
+            .iter()
+            .find(|x| x.elle && g.contains(&x.kelime))
+            .or(siren)
             .or_else(|| gorseller.iter().find(|x| g.contains(&x.kelime)))
-            .filter(|x| x.kaynak.is_some() && (x.siren || z[x.kelime].bas - son_nesne > NESNE_ARASI))
+            .filter(|x| x.kaynak.is_some() && (x.siren || x.elle || z[x.kelime].bas - son_nesne > NESNE_ARASI))
             .copied();
         let kacinci = gorulen.entry(a.clone()).or_default();
         *kacinci += 1;
@@ -644,7 +780,7 @@ pub fn kur(
         // Sözün kendisi balon, telefon ya da tabela istiyorsa çoğu kez o kurulur, nesne gelmez.
         let istenen = g.clone().find_map(|i| pano_sozu(&soz::sade(&z[i].metin))).map(Secim::Pano);
         let mut gorsel = gorsel;
-        if let Some(p) = istenen.filter(|p| siren.is_none() && (nakarat || *p != onceki) && k.uygun(g, *p)) {
+        if let Some(p) = istenen.filter(|p| !duvarlar[n] && siren.is_none() && !gorsel.is_some_and(|x| x.elle) && (nakarat || *p != onceki) && k.uygun(g, *p)) {
             let mut pr = Rast::yeni(if nakarat { tohum ^ karma(&a) ^ 0x9a } else { tohum ^ 0x9a ^ (n as u64) << 20 });
             if pr.oran() < if gorsel.is_some() { 0.3 } else { 0.65 } {
                 secim = p;
@@ -655,7 +791,7 @@ pub fn kur(
             secim = Secim::Blok;
         }
         // Yana yer açılamayan gösterilerde nesne sözlerin arkasında durur.
-        let arka = gorsel.is_some_and(|x| !x.siren) && (matches!(secim, Secim::Tunel | Secim::Halka) || gr.oran() < 0.35);
+        let arka = duvarlar[n] || gorsel.is_some_and(|x| !x.siren) && (matches!(secim, Secim::Tunel | Secim::Halka) || gr.oran() < 0.35);
         if gorsel.is_some() && !arka && matches!(secim, Secim::Tunel | Secim::Halka) {
             secim = Secim::Blok;
         }
@@ -675,9 +811,9 @@ pub fn kur(
                     (0, _, 1) => Baslik { ad: baslik.ad.clone(), ..Default::default() },
                     _ => Baslik::default(),
                 };
-                let renk = if i + 1 == parca.len() { palet } else { (palet + 1 + (tohum as usize + i * 2) % (PALETLER.len() - 1)) % PALETLER.len() };
+                let renk = if i + 1 == parca.len() { palet } else { (palet + 1 + (tohum as usize + i * 2) % (RENKLI - 1)) % RENKLI };
                 let hava = havalar.al(yazi != Baslik::default());
-                sahneler.push(k.ara(p, hava, yazi, &nesneler, renk, tohum ^ 0xa0 ^ (n as u64) << 8 ^ i as u64));
+                sahneler.push(k.ara(p, hava, yazi, &nesneler, boya(renk), tohum ^ 0xa0 ^ (n as u64) << 8 ^ i as u64));
                 camli.push(false);
             }
         }
@@ -688,7 +824,7 @@ pub fn kur(
             if nakaratta || kalan == 0 {
                 kalan = 2 + r.sayi() % 3;
                 loop {
-                    let y = r.sayi() as usize % PALETLER.len();
+                    let y = r.sayi() as usize % RENKLI;
                     if y != palet && y != nakarat_paleti {
                         palet = y;
                         break;
@@ -698,19 +834,55 @@ pub fn kur(
         }
         let yerler = gorsel.filter(|_| !arka).map(|_| bol(bicim, bicim.alan(), gr.isaret()));
         k.alan = yerler.map_or(bicim.alan(), |y| y.0);
-        let mut s = k.kur(g.clone(), secim, palet, gr.sayi());
+        let mut yr = Rast::yeni(tohum ^ 0xf1 ^ if nakarat { karma(&a) } else { (n as u64) << 16 });
+        let karanlik = z[g.clone()].iter().any(|k| etki(&soz::sade(&k.metin)) == Some(Etki::Karanlik));
+        let zar = yr.oran();
+        let yuzey = match secim {
+            Secim::Blok | Secim::Dev if gorsel.is_none() && zar < if karanlik { 0.5 } else { 0.10 } => Yuzey::Neon,
+            Secim::Blok | Secim::Dev if gorsel.is_none() && zar > 0.86 => Yuzey::Ayna,
+            _ => Yuzey::Duz,
+        };
+        if yuzey == Yuzey::Ayna {
+            // Altta yansımaya yer kalır.
+            k.alan.y *= 0.62;
+        }
+        let renkler = if yuzey == Yuzey::Neon { NEON } else { boya(palet) };
+        let mut s = k.kur(g.clone(), secim, (renkler, yuzey), gr.sayi());
+        if yuzey == Yuzey::Ayna {
+            s.kay.y = bicim.yarim() * 0.24;
+            s.ayna = s.kay.y - k.alan.y / 2.0 - 0.12;
+        }
         k.alan = bicim.alan();
-        s.akar = Rast::yeni(tohum ^ 0xa4 ^ palet as u64).oran() < 0.55;
-        if let Some(x) = gorsel {
+        s.akar = tarz != Tarz::Duvar && Rast::yeni(tohum ^ 0xa4 ^ palet as u64).oran() < 0.55;
+        if duvarlar[n] {
+            // Duvarın arkasında birkaç görsel sırayla belirip söner.
+            for x in gorseller.iter().filter(|x| g.contains(&x.kelime)) {
+                let an = z[x.kelime].bas;
+                if an - son_nesne > NESNE_ARASI || x.elle {
+                    let p = &PALETLER[s.palet];
+                    s.nesneler.extend(x.kaynak.map(|k| Nesne::yeni(x, k, bicim, Vec3::ZERO, (an, 0.0), p, s.tohum ^ x.kelime as u64).arkaya(bicim, 0.80)));
+                    son_nesne = an;
+                }
+            }
+        } else if let Some(x) = gorsel {
             let (_, kay, yer) = yerler.unwrap_or_default();
             son_nesne = z[x.kelime].bas;
             s.kay = kay;
-            let p = &PALETLER[palet];
+            let p = &PALETLER[s.palet];
             // Bitişi sahnelerin süresi belli olunca konur.
-            s.nesne = x.kaynak.map(|k| {
+            s.nesneler = x.kaynak.into_iter().map(|k| {
                 let n = Nesne::yeni(&x, k, bicim, yer, (son_nesne, 0.0), p, s.tohum);
-                if arka { n.arkaya(bicim) } else { n }
-            });
+                if arka { n.arkaya(bicim, 0.50) } else { n }
+            }).collect();
+            // Aynı sahnede elle seçilmiş başka görsel varsa sırası gelince öncekinin yerini alır.
+            for x in gorseller.iter().filter(|y| y.elle && y.kelime != x.kelime && g.contains(&y.kelime)) {
+                son_nesne = z[x.kelime].bas;
+                s.nesneler.extend(x.kaynak.map(|k| {
+                    let n = Nesne::yeni(x, k, bicim, yer, (son_nesne, 0.0), p, s.tohum ^ x.kelime as u64);
+                    if arka { n.arkaya(bicim, 0.50) } else { n }
+                }));
+            }
+            s.nesneler.sort_by(|a, b| a.bas.total_cmp(&b.bas));
         }
         if let Some(x) = siren {
             sirenler.push(z[x.kelime].bas - 0.1);
@@ -741,8 +913,8 @@ pub fn kur(
             let sonuncu = i + 1 == parca.len();
             let hava = if sonuncu && ada_var { Hava::Mozaik } else { havalar.al(sonuncu) };
             let yazi = if sonuncu { baslik.clone() } else { Baslik::default() };
-            let renk = if sonuncu { nakarat_paleti } else { (palet + 1 + (tohum as usize + i * 2) % (PALETLER.len() - 1)) % PALETLER.len() };
-            sahneler.push(k.ara(p, hava, yazi, &nesneler, renk, tohum ^ 0xb0 ^ (i as u64) << 8));
+            let renk = if sonuncu { nakarat_paleti } else { (palet + 1 + (tohum as usize + i * 2) % (RENKLI - 1)) % RENKLI };
+            sahneler.push(k.ara(p, hava, yazi, &nesneler, boya(renk), tohum ^ 0xb0 ^ (i as u64) << 8));
             camli.push(i == 0 || sonuncu);
         }
     }
@@ -757,13 +929,31 @@ pub fn kur(
         let (bas, palet) = (sahneler[i].bas, sahneler[i].palet);
         for s in sahneler[i..].iter_mut().take_while(|s| s.palet == palet && s.bas - bas < 10.0) {
             s.zemin = Some(film);
+            // Az sözlü sahnede film kimi zaman harflerin içinde oynar.
+            let az = matches!(s.tur, Tur::Blok(None) | Tur::Dev) && s.sozcukler.len() <= 4 && s.yuzey == Yuzey::Duz;
+            if az && Rast::yeni(s.tohum ^ 0xf2).oran() < 0.6 {
+                (s.yuzey, s.palet, s.akar) = (Yuzey::Film, KOYU, false);
+            }
         }
     }
     for s in &mut sahneler {
-        if let Some(n) = &mut s.nesne {
+        let mut sonraki = s.son;
+        for n in s.nesneler.iter_mut().rev() {
             // Sahnenin sonuna sıkışan nesne görünecek kadar öne alınır.
-            n.bas = n.bas.min(s.son - 0.9).max(s.bas);
-            n.son = s.son;
+            n.bas = n.bas.min(sonraki - 0.9).max(s.bas);
+            n.son = sonraki;
+            n.ardi = sonraki < s.son;
+            sonraki = n.bas;
+        }
+        if let Tur::Gezi(g) = &mut s.tur {
+            // Görsel duvarda uzun kalmaz.
+            s.nesneler.iter_mut().for_each(|n| n.son = n.son.min(n.bas + 4.2));
+            let son = s.sozcukler.last().map_or(s.son, |w| (w.bas + 0.35).max(w.son.min(w.bas + 1.0)));
+            g.cekil = (s.son - son > 0.5).then_some((son, (s.son - son).min(0.9)));
+            // Söz bitince yalnız duvar görünsün.
+            if let Some((n, c)) = s.nesneler.last_mut().zip(g.cekil) {
+                n.son = n.son.min(c.0.max(n.bas + 0.9));
+            }
         }
     }
     let sirenler = sirenler
@@ -799,11 +989,20 @@ pub fn kur(
         } else {
             let patlar = s.sozcukler.iter().any(|k| k.etki == Some(Etki::Patlama));
             let mut r = Rast::yeni(s.tohum ^ 0xc1);
-            if patlar { Cikis::Patla } else { r.sec(&[Cikis::Yigil, Cikis::Yigil, Cikis::Patla, Cikis::Supur]) }
+            if patlar {
+                Cikis::Patla
+            } else if matches!(s.tur, Tur::Gezi(_)) {
+                r.sec(&[Cikis::Kum, Cikis::Patla])
+            } else {
+                r.sec(&[Cikis::Yigil, Cikis::Yigil, Cikis::Patla, Cikis::Supur, Cikis::Kum])
+            }
         };
         s.dagilmayi_kur(-bicim.yarim() + 0.3);
     }
 
+    // Girişte ad yazmıyorsa köşede kısa süre görünür.
+    let adsiz = sahneler.iter().take_while(|s| s.bas < 4.0).all(|s| !matches!(s.tur, Tur::Ara(_)) || s.sozcukler.is_empty());
+    let kunye = (adsiz && *baslik != Baslik::default()).then(|| baslik.clone());
     let mut kurgu = Kurgu {
         donmus: vec![None; n],
         bicim,
@@ -817,6 +1016,8 @@ pub fn kur(
         sirenler,
         sahneler,
         ses: ses.cloned().unwrap_or_default(),
+        bozulmalar: Vec::new(),
+        kunye,
         hiz: if hiz { Hiz::yeni(z, sure) } else { None },
         tohum,
     };
@@ -833,15 +1034,42 @@ pub fn kur(
 /// Kelimelerin çarpma, parlama ve kıvılcım olayları.
 fn olaylar(k: &mut Kurgu) {
     let mut r = Rast::yeni(k.tohum ^ 0xe7);
+    let mut son_bozulma = 0.0;
     for s in &k.sahneler {
+        // Arada bir sahne bozulan yayın gibi açılır.
+        let mut b = Rast::yeni(s.tohum ^ 0xb7);
+        if s.bas - son_bozulma > 9.0 && !matches!(s.tur, Tur::Ara(_)) && b.oran() < if s.guc > 1.0 { 0.7 } else { 0.25 } {
+            son_bozulma = s.bas;
+            let an = s.sozcukler.first().map_or(s.bas, |w| w.bas);
+            k.bozulmalar.push((an - 0.08, 0.9));
+            // İkinci, kısa vuruş gerçek bir arıza gibi durur.
+            k.bozulmalar.push((an + b.ara(0.35, 0.6), 0.5));
+        }
+        if s.cikis == Cikis::Kum {
+            let t = s.tozlar();
+            let adet = (700 / t.len().max(1)).clamp(3, 16);
+            for (yer, boyut, renk, sira) in t {
+                k.sacilmalar.push(Sacilma {
+                    an: s.son + sira,
+                    yer,
+                    yayilma: boyut / 2.0,
+                    renk: renk * 0.8 + 0.05,
+                    adet,
+                    hiz: 3.2,
+                    dogum: 0.25,
+                    cekim: -2.0,
+                    tohum: b.sayi(),
+                });
+            }
+        }
         let p = &PALETLER[s.palet];
         let vurgu = renk(p.vurgu[0]);
-        if let Some(n) = s.nesne.as_ref().filter(|n| n.hareket == Hareket::Duser) {
+        for n in s.nesneler.iter().filter(|n| n.hareket == Hareket::Duser && !n.arka) {
             k.sarsintilar.push((n.bas, 0.9));
         }
         for (i, w) in s.sozcukler.iter().enumerate() {
             let carpan = matches!(s.tur, Tur::Carpisma(_)) && i > 0;
-            let sert = carpan || matches!(w.giris, Giris::Dus | Giris::Uzaklas) && !matches!(s.tur, Tur::Tunel | Tur::Halka(..));
+            let sert = carpan || matches!(w.giris, Giris::Dus | Giris::Uzaklas) && !matches!(s.tur, Tur::Tunel | Tur::Halka(..) | Tur::Gezi(_));
             let mut sac = |adet, hiz, dogum, cekim, renk| {
                 k.sacilmalar.push(Sacilma {
                     an: w.bas,
@@ -898,6 +1126,7 @@ fn olaylar(k: &mut Kurgu) {
 #[cfg(test)]
 mod testler {
     use super::*;
+    use crate::sahne::kunye;
     use crate::sahne::gorsel::Kaynak;
     use crate::sahne::{UZAKLIK, oyun::Tur};
     use glam::camera::rh::{proj::directx as izdusum, view as gorus};
@@ -931,6 +1160,7 @@ mod testler {
                 kaynak: Some((Kaynak::Siluet(i as u16), [1.0, [0.4, 1.0][i % 2]])),
                 hareket: h[i % h.len()],
                 siren: i % 5 == 0,
+                elle: false,
             })
             .collect()
     }
@@ -947,6 +1177,7 @@ mod testler {
             zeminler: &[(1, 0), (12, 1)],
             ses: None,
             hiz: tohum % 3 == 0,
+            tarz: if tohum % 4 == 3 { Tarz::Duvar } else { Tarz::Karisik },
         });
         (z, k)
     }
@@ -983,10 +1214,10 @@ mod testler {
             let en = if b == Bicim::Yatay { 16.0 / 9.0 } else { 9.0 / 16.0 };
             for tohum in 0..8 {
                 let (_, k) = kurgu(0.45, b, tohum);
-                let nesneli: Vec<_> = k.sahneler.iter().filter_map(|s| Some((s, s.nesne.as_ref()?))).collect();
-                assert!(nesneli.len() >= 3);
+                let nesneli: Vec<_> = k.sahneler.iter().filter_map(|s| Some((s, s.nesneler.first()?))).collect();
+                assert!(k.sahneler.iter().map(|s| s.nesneler.len()).sum::<usize>() >= 3);
                 for (s, n) in nesneli {
-                    assert!(n.bas >= s.bas && n.son == s.son);
+                    assert!(n.bas >= s.bas && n.son <= s.son && n.son - n.bas > 0.8);
                     let t = n.bas + 0.75;
                     let Some(d) = n.durus(t, 0.0).filter(|_| t < s.son - 0.5) else { continue };
                     let c = k.kare(t).kamera;
@@ -1079,11 +1310,58 @@ mod testler {
     }
 
     #[test]
+    fn elle_secilen_gorsel_hep_gorunur() {
+        let z = sozler(0.45);
+        // Ara kuralı, siren ya da pano bunların yerini alamaz; aynı satırdaki ikisi de görünür.
+        for tarz in [Tarz::Karisik, Tarz::Duvar] {
+            for tohum in 0..12 {
+                for kelime in [2, 9, 17, 25] {
+                    let mut l = gorseller(z.len());
+                    let secilen = [kelime, kelime + 2];
+                    l.retain(|g| !secilen.contains(&g.kelime));
+                    l.extend(secilen.map(|kelime| Gorsel {
+                        kelime,
+                        kaynak: Some((Kaynak::Siluet(3), [1.0, 1.0])),
+                        hareket: Hareket::Otur,
+                        siren: false,
+                        elle: true,
+                    }));
+                    let sus = Sus { gorseller: &l, tarz, ..Default::default() };
+                    let k = kur(&z, &vuruslar(), z.last().unwrap().son + 1.0, Bicim::Yatay, tohum, &Baslik::default(), sus);
+                    for x in secilen {
+                        let n = k.sahneler.iter().flat_map(|s| &s.nesneler).find(|n| n.kelime == x);
+                        let n = n.unwrap_or_else(|| panic!("{tarz:?} {tohum} {x}"));
+                        assert!(n.son - n.bas > 0.4 && n.durus((n.bas + n.son) / 2.0, 0.0).is_some_and(|d| d.olcek > 0.3), "{x} {} {}", n.bas, n.son);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn duvar_tarzi_ve_kunye() {
+        let z = sozler(0.4);
+        let ad = Baslik { ad: "Zeytin Dalı".into(), sanatci: "Musab".into() };
+        let sure = z.last().unwrap().son + 1.0;
+        let k = kur(&z, &vuruslar(), sure, Bicim::Dikey, 2, &ad, Sus { tarz: Tarz::Duvar, ..Default::default() });
+        assert!(k.sahneler.iter().all(|s| matches!(s.tur, Tur::Gezi(_) | Tur::Ara(_)) && s.palet == KOYU));
+        assert!(k.kunye.is_none(), "ad girişte yazıyor");
+        // Söz hemen başlarsa ad köşede belirir.
+        let bas = z[0].bas - 0.5;
+        let kisa: Vec<Zamanli> = z.iter().map(|k| Zamanli { bas: k.bas - bas, son: k.son - bas, ..k.clone() }).collect();
+        let k = kur(&kisa, &[], sure - bas, Bicim::Dikey, 2, &ad, Sus::default());
+        assert_eq!(k.kunye.as_ref(), Some(&ad));
+        let duz = |t: f32| k.kare(t).harfler.iter().filter(|h| h.duz).count();
+        assert!(duz(2.0) > 10 && duz(kunye::SON + 0.1) == 0);
+    }
+
+    #[test]
     fn zemin_filmi_kelimesiyle_gelir() {
         let (_, k) = kurgu(0.45, Bicim::Yatay, 4);
         for (kelime, film) in [(1, 0), (12, 1)] {
             let s = k.sahneler.iter().find(|s| s.sozcukler.iter().any(|w| w.no == Some(kelime))).unwrap();
-            assert_eq!(k.kare((s.bas + s.son) / 2.0).duvar.film, Some(film));
+            let d = k.kare((s.bas + s.son) / 2.0).duvar;
+            assert_eq!(d.film.or(d.harf_filmi), Some(film));
         }
         assert!(k.sahneler.iter().any(|s| s.zemin.is_none()));
     }
@@ -1109,7 +1387,7 @@ mod testler {
                 }
             }
         }
-        assert_eq!(turler.len(), 3);
+        assert_eq!(turler.len(), 4);
     }
 
     #[test]

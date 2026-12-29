@@ -3,7 +3,7 @@
 use super::arac::*;
 use super::oyun::{Durus, ONCE};
 use super::ses::Ses;
-use super::{Bicim, matris};
+use super::{Bicim, Tarz, matris};
 use crate::cizim::kare::{Bicimli, HarfCiz, YaziTipi};
 use crate::cizim::nesne;
 use crate::yonetmen::Hareket;
@@ -24,6 +24,8 @@ pub struct Gorsel {
     pub kaynak: Option<(Kaynak, [f32; 2])>,
     pub hareket: Hareket,
     pub siren: bool,
+    /// Kullanıcı seçti: sahne ona göre kurulur, seyreltmede atlanmaz.
+    pub elle: bool,
 }
 
 /// Sözlere göre seçilmiş, kurguya katılacak görseller.
@@ -36,6 +38,7 @@ pub struct Sus<'a> {
     pub ses: Option<&'a Ses>,
     /// Okuma hızı göstergesi istendi.
     pub hiz: bool,
+    pub tarz: Tarz,
 }
 
 /// Nesnenin üst üste gelen katlarından biri.
@@ -49,6 +52,8 @@ struct Kat {
 
 #[derive(Debug, Clone)]
 pub struct Nesne {
+    /// Birlikte geldiği kelimenin sırası.
+    pub(super) kelime: usize,
     katlar: Vec<Kat>,
     pub(super) yer: Vec3,
     /// Birim ağın ölçeği.
@@ -61,6 +66,10 @@ pub struct Nesne {
     dis: Vec2,
     /// Sözlerin arkasında, büyük ve soluk durur.
     pub(super) arka: bool,
+    /// Arkadayken duvarın rengine karışma oranı.
+    soluk: f32,
+    /// Sahne sürerken yerini başka görsele bırakır.
+    pub(super) ardi: bool,
     tohum: u64,
 }
 
@@ -92,6 +101,7 @@ impl Nesne {
             ],
         };
         Self {
+            kelime: g.kelime,
             katlar,
             yer,
             olcek,
@@ -101,19 +111,21 @@ impl Nesne {
             hareket: g.hareket,
             dis: if b == Bicim::Yatay { Vec2::X * yer.x.signum() } else { Vec2::Y },
             arka: false,
+            soluk: 0.0,
+            ardi: false,
             tohum,
         }
     }
 
     /// Nesneyi sözlerin arkasına alır, sahneyi dolduracak kadar büyütür.
-    pub(super) fn arkaya(mut self, b: Bicim) -> Self {
+    pub(super) fn arkaya(mut self, b: Bicim, soluk: f32) -> Self {
         let sinir = if b == Bicim::Yatay { Vec2::new(12.0, 9.0) } else { Vec2::new(9.0, 12.0) };
         let kat = (sinir.x / self.boyut.x).min(sinir.y / self.boyut.y);
         self.olcek *= kat;
         self.boyut *= Vec3::new(kat, kat, 1.0);
         self.yer = Vec3::Z * -2.0;
         self.dis = if self.tohum & 1 == 0 { Vec2::X } else { -Vec2::X };
-        self.arka = true;
+        (self.arka, self.soluk) = (true, soluk);
         self
     }
 
@@ -169,8 +181,13 @@ impl Nesne {
                 d.don = Quat::from_rotation_z(0.5 * (1.0 - v) + 0.05 * yan) * Quat::from_rotation_y(0.15 * (g * 1.4).sin());
             }
         }
-        if self.arka {
+        if self.arka || self.ardi {
+            if t >= self.son {
+                return None;
+            }
             d.olcek *= 1.0 - gir((t - (self.son - 0.35)) / 0.35);
+        }
+        if self.arka {
             d.yer.z = d.yer.z.min(-1.6);
         }
         Some(d)
@@ -184,7 +201,7 @@ impl Nesne {
                 renk: k.renk * sol,
                 isik,
                 bulanik,
-                sol: if self.arka { 0.50 } else { 0.0 },
+                sol: self.soluk,
                 duz: false,
             });
         }

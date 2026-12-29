@@ -4,8 +4,10 @@ pub mod ara;
 pub mod arac;
 mod dizi;
 pub mod fizik;
+mod gezi;
 pub mod gorsel;
 mod hiz;
+mod kunye;
 mod oyun;
 pub mod ses;
 pub mod yerlesim;
@@ -19,6 +21,15 @@ use arac::*;
 use glam::{Mat4, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+
+/// Videonun genel görünüşü.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Tarz {
+    #[default]
+    Karisik,
+    /// Kamera, sözlerin yan yana dizildiği koyu bir duvarda gezer.
+    Duvar,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Bicim {
@@ -91,6 +102,10 @@ pub struct Kurgu {
     donmus: Vec<Option<Arc<Kare>>>,
     ses: ses::Ses,
     hiz: Option<hiz::Hiz>,
+    /// Görüntünün bozulduğu anlar ve gücü.
+    bozulmalar: Vec<(f32, f32)>,
+    /// Köşede kısa süre duracak ad; girişte zaten yazıyorsa yoktur.
+    kunye: Option<Baslik>,
     tohum: u64,
 }
 
@@ -108,6 +123,11 @@ fn sonen(olaylar: &[(f32, f32)], t: f32, hiz: f32) -> f32 {
 impl Kurgu {
     fn sahne_no(&self, t: f32) -> usize {
         self.sahneler.partition_point(|s| s.bas <= t).saturating_sub(1)
+    }
+
+    /// Görseli ekrana gelen kelimeler.
+    pub fn gorselliler(&self) -> Vec<usize> {
+        self.sahneler.iter().flat_map(|s| s.nesneler.iter().map(|n| n.kelime)).collect()
     }
 
     /// `t` anının çizim tarifi.
@@ -156,7 +176,7 @@ impl Kurgu {
 
         let onceki = if no > 0 { &self.sahneler[no - 1] } else { s };
         let gecis = ic((t - s.bas) / 0.55);
-        let ayni = onceki.palet == s.palet && onceki.akar == s.akar && onceki.zemin == s.zemin;
+        let ayni = onceki.palet == s.palet && onceki.akar == s.akar && onceki.duvar_filmi() == s.duvar_filmi();
         let akis = |s: &Sahne| {
             let p = &PALETLER[s.palet];
             if s.akar { p.akis.map(renk) } else { [renk(p.duvar); 2] }
@@ -167,9 +187,10 @@ impl Kurgu {
             gecis: if ayni { 1.0 } else { gir(gecis * 0.7 + 0.3 * gecis) },
             akis: akis(s),
             onceki_akis: akis(onceki),
-            film: s.zemin,
-            onceki_film: onceki.zemin,
-            desen: if s.akar || s.zemin.is_some() { 0 } else { palet.desen },
+            film: s.duvar_filmi(),
+            onceki_film: onceki.duvar_filmi(),
+            harf_filmi: s.harf_filmi(),
+            desen: if s.akar || s.duvar_filmi().is_some() { 0 } else { palet.desen },
             faz: t,
             z: onceki.duvar_z() + (s.duvar_z() - onceki.duvar_z()) * yumusak(gecis),
         };
@@ -188,6 +209,9 @@ impl Kurgu {
         if let Some(h) = self.hiz.as_ref().filter(|_| gosterge) {
             h.ciz(t, &kamera, self.bicim, &mut harfler);
         }
+        if let Some(b) = self.kunye.as_ref().filter(|_| gosterge) {
+            kunye::ciz(b, t, &kamera, self.bicim, (renk(palet.ana), renk(palet.vurgu[0])), &mut harfler);
+        }
         Kare {
             kamera,
             isik_yonu: Vec3::new(-0.45 + (t * 0.31).sin() * 0.35, 0.75, 1.0 + (t * 0.23).cos() * 0.15),
@@ -199,6 +223,7 @@ impl Kurgu {
                 renk_kayma: vurus * 0.35 + sonen(&self.sarsintilar, t, 7.0) * 1.2,
                 karartma: karartma.max(golge),
                 siren: self.siren(t),
+                bozulma: sonen(&self.bozulmalar, t, 6.0),
             },
             kirik: None,
             an: t,

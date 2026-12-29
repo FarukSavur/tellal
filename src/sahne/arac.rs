@@ -75,7 +75,13 @@ pub struct Palet {
     pub akis: [u32; 2],
 }
 
-pub const PALETLER: [Palet; 9] = [
+/// Rastgele seçilen renkli paletlerin sayısı; ardından özel zeminler gelir.
+pub const RENKLI: usize = 9;
+/// Söz duvarının iki koyu zemini.
+pub const KOYU: usize = 9;
+pub const NEON: usize = 11;
+
+pub const PALETLER: [Palet; 12] = [
     Palet { duvar: 0x15171c, ana: 0xf4f1ea, vurgu: [0xf5c518, 0x18c08f], desen: 0, akis: [0x2a1a5e, 0x0e4a4a] },
     Palet { duvar: 0xf2eee3, ana: 0x23242a, vurgu: [0xd4122a, 0x23242a], desen: 0, akis: [0xffd9c2, 0xc9e6ea] },
     Palet { duvar: 0x2fae6b, ana: 0xfdfcf5, vurgu: [0x11301f, 0xffe45c], desen: 1, akis: [0x1f8f8a, 0x7cc04a] },
@@ -85,6 +91,9 @@ pub const PALETLER: [Palet; 9] = [
     Palet { duvar: 0xc4202f, ana: 0xfff6e8, vurgu: [0x1a0c0e, 0xffd23e], desen: 1, akis: [0x8a1060, 0xe0551f] },
     Palet { duvar: 0x0f2436, ana: 0xf0f6fa, vurgu: [0x3fb2ff, 0xff5a4f], desen: 2, akis: [0x123f8c, 0x0a5a5c] },
     Palet { duvar: 0xa3b84a, ana: 0xffffff, vurgu: [0xb00f28, 0x1f2410], desen: 0, akis: [0x5fa06a, 0xd0b03a] },
+    Palet { duvar: 0x17181a, ana: 0xf6f4ee, vurgu: [0xffffff, 0xe0483a], desen: 0, akis: [0x17181a, 0x17181a] },
+    Palet { duvar: 0x1d1613, ana: 0xf7efdd, vurgu: [0xffffff, 0xe8b04a], desen: 0, akis: [0x1d1613, 0x1d1613] },
+    Palet { duvar: 0x0d0a18, ana: 0xff4fa3, vurgu: [0x3fe0ff, 0xffd23e], desen: 0, akis: [0x1a0d30, 0x0a1a33] },
 ];
 
 /// Sözün anlamından gelen etki.

@@ -10,23 +10,27 @@
 
 [English](README.md) | Türkçe
 
-<img src="docs/sahneler.jpg" width="860" alt="Tellal videosundan altı sahne: yanan kelimeler, kameranın yanından geçen bir kelime, dizilen bloklar ve cam gibi kırılan sahne">
+<img src="docs/sahneler.jpg" width="860" alt="Tellal videolarından dokuz sahne: yanan kelimeler, neon harfler, söz duvarı, gazete başlığı, ayna zemin ve cam gibi kırılan sahne">
 
 </div>
 
 ## Ne yapar
 
 - **Sözlerin yerini kendi bulur.** Sesi müzikten ayırır, her kelimenin söylendiği anı arar, sonucu ikinci bir modelle sınar. Bu iş bilgisayarında yapılır.
+- **Şarkının tamamı ya da bir bölümü.** Bölümü ses dalgasında seç ya da en iyi 15, 30, 60 saniyeyi Tellal önersin. Sözlerin tamamını da yalnız o bölümünkini de yapıştırabilirsin; Tellal yalnız orada söylenenleri kullanır.
+- **İki tarz.** *Karışık* tarzda sahne, renk ve düzen durmadan değişir. *Söz duvarı* sözleri değişik yazı tipleriyle koyu, büyük bir duvara dizer; kamera sözden söze uçar.
 - **3B sahneler.** Kelimeler dev boyda girip uzaklaşır, birbirine çarpar, düşer, halkada döner, tünelden geçer. Harfler gerçek fizikle dağılır, sahne cam gibi kırılır.
 - **Söze göre etki.** "Ateş" kıvılcım saçar, "bomba" ekranı sarsar, "dön" kamerayı döndürür.
 - **Önemli kelimelere nesne.** Sözlerin yanında polis arabası, telefon, uçak ya da yağan para belirir. Polis, ambulans ve itfaiye sözlerinde kırmızı mavi siren ışığı yanar.
-- **Balon, telefon ve tabela.** Bazı satırlar konuşma balonunda, telefon ekranında ya da sallanan tabelada yazar.
+- **Balon, telefon, tabela ve gazete.** Bazı satırlar konuşma balonunda, telefon ekranında, sallanan tabelada ya da gazete başlığında yazar.
+- **Başka görünüşler.** Neon harfler, ayna zemin, harflerin içinde oynayan video, toza dönen sözler, güçlü vuruşlarda bozulan görüntü.
 - **Nakaratı tanır.** Aynı nakarat aynı gösteriyle, her seferinde biraz daha güçlü ve başka bir görselle gelir.
 - **Sözsüz bölümler de canlı.** Giriş, ara ve çıkış birkaç sahneye bölünür: harf girdabı, müzikle dalgalanan kutular, iç içe kapılar, plak. Söz yaklaşırken sahne gerilir.
 - **Mozaik kapanış.** Çıkışta şarkının bütün sözleri uçarak gelir ve şarkının adını örer.
 - **Okuma hızı göstergesi (isteğe bağlı).** Köşedeki kadran saniyede söylenen heceyi, toplam heceyi ve rekoru gösterir.
-- **Yatay veya dikey, 4K veya 1080p**, saniyede 60 kare.
-- **Karıştır:** aynı şarkıyı başka sahneler ve renklerle yeniden yapar.
+- **Önizleme ve karıştırma.** Hızlı, düşük kaliteli önizleme sonucu önceden gösterir; Karıştır başka sahne ve renkler dener.
+- **Düzeltme.** Kelimeyi ses dalgasında sürükleyip zamanını düzelt; yeri kesin olmayanlar işaretlidir. Her kelimenin görselini değiştir, kaldır ya da ara.
+- **Yatay, dikey ya da ikisi birden, 4K veya 1080p**, saniyede 60 kare. Şarkılar sırada bekleyebilir.
 
 ### İsteğe bağlı anahtarlar
 
@@ -37,7 +41,7 @@
 
 Videolar `Videolar/Tellal` klasörüne kaydedilir.
 
-<img src="docs/ekran.png" width="640" alt="Tellal penceresi: solda sözler, sağda şarkı, biçim ve kalite">
+<img src="docs/ekran.png" width="640" alt="Tellal penceresi: solda sözler ve ses dalgası, sağda şarkı, biçim, tarz ve kalite">
 
 ## Gerekenler
 
@@ -65,4 +69,4 @@ Kaldırmak için `./kaldir.sh`. Videoların silinmez.
 
 ## Lisans
 
-MIT. Yazı tipleri (Bebas Neue, Anton) SIL Open Font License ile dağıtılır; metinleri `yazi/` klasöründedir. Siluetler [game-icons.net](https://game-icons.net) derlemesinden, CC BY 3.0 ile alınmıştır; yazarları [`nesne/KAYNAK.txt`](nesne/KAYNAK.txt) dosyasındadır. Fotoğraflar ve videolar [Pixabay](https://pixabay.com)'dendir.
+MIT. Yazı tipleri (Bebas Neue, Anton, Abril Fatface, Caveat Brush, Courier Prime, Lobster) SIL Open Font License ile dağıtılır; metinleri `yazi/` klasöründedir. Siluetler [game-icons.net](https://game-icons.net) derlemesinden, CC BY 3.0 ile alınmıştır; yazarları [`nesne/KAYNAK.txt`](nesne/KAYNAK.txt) dosyasındadır. Fotoğraflar ve videolar [Pixabay](https://pixabay.com)'dendir.

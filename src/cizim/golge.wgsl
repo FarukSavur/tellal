@@ -7,10 +7,10 @@ struct Genel {
     renk: vec4f,     // duvar, geçiş
     onceki: vec4f,   // önceki duvar, desen
     ek: vec4f,       // faz, duvar z, en/boy, an
-    efekt: vec4f,    // parlama, renk kayması, karartma, -
+    efekt: vec4f,    // parlama, renk kayması, karartma, bozulma
     akis: array<vec4f, 4>,  // zemin renkleri, önceki zeminin renkleri
     siren: vec4f,    // kırmızı, mavi
-    film: vec4f,     // ilk katman ve önceki zeminin ilk katmanı (-1 yok), kare, -
+    film: vec4f,     // ilk katman ve önceki zeminin ilk katmanı (-1 yok), kare, harflerin filmi
 }
 @group(0) @binding(0) var<uniform> g: Genel;
 @group(0) @binding(1) var golge_t: texture_depth_2d;
@@ -116,7 +116,18 @@ struct HarfC {
     var govde = c.renk.rgb;
     let f = textureSample(foto_t, foto_s, c.uv, u32(max(c.foto - 1.0, 0.0))).rgb;
     if c.foto > 0.5 { govde = f * c.renk.rgb; }
-    govde = mix(govde, g.renk.rgb, c.ek.x);
+    if c.ek.x < -0.5 && g.film.w > -0.5 && c.on > 0.5 {
+        // Film ekranda yerinde durur, harf ona açılan pencere gibidir.
+        let p = g.vp * vec4f(c.dunya, 1.0);
+        let q = vec2f(p.x, -p.y) / p.w * 0.5 + 0.5;
+        let en = min(g.ek.z / (16.0 / 9.0), 1.0);
+        let uv = 0.5 + (q - 0.5) * vec2f(en, 1.0) * 0.94;
+        let k = floor(g.film.z);
+        let a = textureSampleLevel(film_t, foto_s, uv, i32(g.film.w + k), 0.0).rgb;
+        let b = textureSampleLevel(film_t, foto_s, uv, i32(g.film.w + min(k + 1.0, 47.0)), 0.0).rgb;
+        govde = mix(a, b, g.film.z - k) * 1.7 + 0.07;
+    }
+    govde = mix(govde, g.renk.rgb, max(c.ek.x, 0.0));
     let r = govde * (mix(yan, on, c.on) + isik) + vec3f(parlak + kenar * (1.0 - c.on))
         + (govde * 0.8 + 0.12) * siren(c.dunya, n);
     return vec4f(r, c.bulanik);

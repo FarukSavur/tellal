@@ -23,6 +23,8 @@ pub enum Cikis {
     Supur,
     /// Bütün ekran cam gibi kırılır (fizik gerekmez).
     Cam,
+    /// Harfler yandan başlayarak toza döner (fizik gerekmez).
+    Kum,
 }
 
 pub const HZ: f32 = 60.0;
@@ -96,7 +98,7 @@ impl Dunya {
 
 /// Sahne biterken harflerin dağılması.
 pub fn dagit(c: &[Cisim], tur: Cikis, alt: f32, duvar: f32, r: &mut Rast) -> Iz {
-    if tur == Cikis::Cam || c.is_empty() {
+    if matches!(tur, Cikis::Cam | Cikis::Kum) || c.is_empty() {
         return Iz::default();
     }
     let mut d = Dunya::yeni(if tur == Cikis::Patla { 14.0 } else { 42.0 });

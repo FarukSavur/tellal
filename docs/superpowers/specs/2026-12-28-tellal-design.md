@@ -99,6 +99,14 @@ Video yapılırken seçilir, son seçim hatırlanır.
 - **Önizleme:** videoyla aynı çizim kodu, düşük çözünürlükte, sesle birlikte.
 - **Düzeltme:** vokal dalgası ve üstünde kelimeler. Kelime sürüklenir veya şarkı çalarken boşluk tuşuyla vurulur. "Sıradaki kuşkulu" düğmesi yalnızca işaretlileri gezdirir.
 
+## Bölüm seçimi
+
+- Bölüm ses dalgasındaki iki tutamaçla seçilir; en kısası 3 sn'dir. Zamanlar projede bölümün başına göre tutulur.
+- Üç hizalama yarışır: bütün şarkının hizalamasından kesilen, verilen sözlerin tamamını bölüme sığdıran ve sözlerin içinden yalnız duyulan parçayı seçen. Kelimelerin güveni en yüksek olan kazanır.
+- Kesim bir satırı ortasından bölerse uygulama satır sınırını önerir, kendiliğinden değiştirmez.
+- En iyi bölüm önerisi müziğin yinelenen ve en güçlü yerini arar.
+- Her video ayrı bir süreçte yapılır; sıradaki işler birbirini beklerken pencere kullanılabilir.
+
 ## Pixabay
 
 İsteğe bağlı fotoğraf ve bulanık arka plan videosu. Anahtar uygulamanın ayarlarına girilir ve sistem anahtarlığında durur. Yalnızca aranan kelimeler Pixabay'e gider. Çizim, oyuncak ve konusu başka olan görseller etiketlerinden elenir. Anahtar yoksa ya da ağ yavaşsa nesneler hazır siluetlerle gelir.
@@ -116,7 +124,7 @@ Aranacak kelimeleri uygulama seçer: Claude anahtarı varsa sözlerin tamamı Cl
 ## Aşamalar
 
 1. mp3 ve sözlerden Blok tarzında, yatay veya dikey, 4K'ya kadar video. Zamanlamanın dört adımı, önizleme.
-2. Düzeltme ekranı ve Duvar tarzı.
+2. Düzeltme ekranı ve Duvar tarzı (0.4.0'da bitti; önizleme, iş sırası ve bölüm seçimi de onunla geldi).
 3. Nesneler, Pixabay görselleri ve arka plan videoları (0.2.0'da bitti).
 
 ## Kabul ölçüsü

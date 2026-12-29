@@ -18,13 +18,13 @@ pub struct Ayrik {
 
 pub const DAVUL_HZ: u32 = 22_050;
 
-fn yaz(yol: &Path, o: &[f32]) -> Result<()> {
-    let gecici = yol.with_extension("yarim");
+pub(crate) fn yaz(yol: &Path, o: &[f32]) -> Result<()> {
+    let gecici = yol.with_extension(format!("{}.yarim", std::process::id()));
     std::fs::write(&gecici, bytemuck::cast_slice::<f32, u8>(o))?;
     Ok(std::fs::rename(gecici, yol)?)
 }
 
-fn yukle(yol: &Path) -> Option<Vec<f32>> {
+pub(crate) fn yukle(yol: &Path) -> Option<Vec<f32>> {
     let v = std::fs::read(yol).ok()?;
     Some(v.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
 }
@@ -36,7 +36,7 @@ pub fn ayir(sarki: &Path, klasor: &Path, ilerleme: impl Fn(Adim, f32) + Clone + 
     if let (Some(vokal), Some(davul)) = (yukle(&v), yukle(&d)) {
         return Ok(Ayrik { vokal, davul });
     }
-    let gecici = klasor.join("ayirma");
+    let gecici = klasor.join(format!("ayirma{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&gecici);
     std::fs::create_dir_all(&gecici)?;
     let girdi = gecici.join("s.wav");

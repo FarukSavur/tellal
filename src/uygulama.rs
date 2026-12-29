@@ -20,6 +20,8 @@ pub fn calistir() -> glib::ExitCode {
         gtk::Window::set_default_icon_name(KIMLIK);
         bicimi_yukle();
         crate::kayit::yarimlari_sil(&crate::kayit::klasor());
+        crate::kayit::yarimlari_sil(&crate::kayit::onizleme_klasoru());
+        crate::kayit::artiklari_sil(&crate::modeller::onbellek());
     });
     app.connect_activate(|app| Pencere::ac(app, Vec::new()));
     app.connect_open(|app, dosyalar, _| {

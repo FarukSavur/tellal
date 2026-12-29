@@ -32,3 +32,9 @@
 .tellal-video {
   border-radius: 12px;
 }
+.tellal-dalga {
+  color: @accent_color;
+}
+.tellal-kare {
+  padding: 6px;
+}

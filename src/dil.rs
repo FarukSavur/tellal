@@ -68,7 +68,7 @@ metinler! {
     olmadi: "Video yapılamadı", "The video could not be made";
     geri: "Geri dön", "Go back";
     kapansin_mi: "Video yarım kalacak", "The video is not finished";
-    kapansin_acik: "Tellal kapanırsa yapılan video silinir.", "If Tellal closes, the unfinished video is deleted.";
+    kapansin_acik: "Tellal kapanırsa yapılan video silinir, sıradakiler yapılmaz.", "If Tellal closes, the unfinished video is deleted and the queue is cleared.";
     surdur: "Sürdür", "Keep going";
     kapat: "Kapat", "Close";
     okunamadi: "Bu dosya okunamadı", "This file could not be read";
@@ -86,7 +86,59 @@ metinler! {
     anahtar_sil: "Anahtarı sil", "Delete the key";
     kaynak: "Görseller: Pixabay", "Images: Pixabay";
     anahtarlik_yok: "Anahtarlık açılamadı, anahtar kaydedilmedi", "The keyring could not be opened, the key was not saved";
+    dinle: "Dinle", "Listen";
+    en_iyi: "En iyi bölüm", "Best part";
+    en_iyi_ipucu: "Nakaratı ve en güçlü yeri bulup seçer", "Finds and selects the chorus and the strongest moment";
+    sn15: "15 saniye", "15 seconds";
+    sn30: "30 saniye", "30 seconds";
+    sn60: "60 saniye", "60 seconds";
+    tamami: "Tamamı", "Whole song";
+    dalga_ipucu: "Bir bölüm seçmek için uçları sürükle. Dokunmazsan şarkının tamamı video olur.",
+        "Drag the ends to pick a part. Leave it as is to use the whole song.";
+    ses_okunuyor: "Şarkı okunuyor", "Reading the song";
+    ikisi: "İkisi", "Both";
+    tarz: "Tarz", "Style";
+    tarz_karisik: "Karışık sahneler", "Mixed scenes";
+    tarz_duvar: "Söz duvarı", "Word wall";
+    onizle: "Önizle", "Preview";
+    onizle_ipucu: "Küçük ve hızlı bir deneme videosu yapar", "Makes a small, quick trial video";
+    onizleme: "Önizleme", "Preview";
+    onizleme_hazir: "Önizleme hazır", "The preview is ready";
+    duzelt: "Düzelt", "Correct";
+    duzelt_baslik: "Sözleri ve görselleri düzelt", "Correct lyrics and images";
+    duzelt_ipucu: "Kelimeyi sürükleyerek taşı, uçlarından uzat ya da kısalt. Turuncu kelimelerin yeri kesin değil. Dalgaya basınca oradan çalar.",
+        "Drag a word to move it, or its ends to resize it. The timing of orange words is uncertain. Click the waveform to play from there.";
+    yaklas: "Yaklaştır", "Zoom in";
+    uzaklas: "Uzaklaştır", "Zoom out";
+    kelime_sec: "Bir kelime seç", "Select a word";
+    gorseller: "Videodaki görseller", "Images in the video";
+    gorseller_hepsi: "Videodaki görsellere dön", "Back to images in the video";
+    gorsel_hic: "Bu videoda görsel yok. Bir kelime seçip arayarak ekleyebilirsin.",
+        "This video has no images. Select a word and search to add one.";
+    gorsel_yok: "Bu kelimede görsel yok", "No image on this word";
+    gorsel_cizim: "Bu kelimede hazır bir siluet var", "This word uses a built-in silhouette";
+    gorsel_kaldir: "Görseli kaldır", "Remove the image";
+    gorsel_ara: "Seçili kelimeye görsel ara", "Search an image for the selected word";
+    gorsel_sonuclar: "Bulunan görseller", "Images found";
+    gorsel_araniyor: "Görseller aranıyor", "Searching for images";
+    gorsel_bulunmadi: "Bu aramayla arka planı boş bir fotoğraf bulunamadı", "No photo with an empty background was found";
+    gorsel_anahtar: "Görsel aramak için Ayarlar'a Pixabay anahtarını gir.", "To search images, add your Pixabay key in Settings.";
+    satir_kesik: "Bölüm bir satırı ortasından kesiyor", "The part cuts a line in the middle";
+    satira_uydur: "Satıra uydur", "Fit to the line";
+    uyusmuyor: "Sözler seçilen bölümle pek uyuşmuyor. Bölümü ve sözleri denetle.",
+        "The lyrics do not match the selected part well. Check the part and the lyrics.";
+    sira: "Sıra", "Queue";
+    siraya_ekle: "Sıraya ekle", "Add to queue";
+    siraya_eklendi: "Sıraya eklendi", "Added to the queue";
+    once_bu: "Önce bu bitecek", "This one finishes first";
+    sira_bekliyor: "Bekliyor", "Waiting";
+    sira_yapiliyor: "Yapılıyor", "In progress";
+    sira_hazir: "Hazır", "Ready";
+    sira_kaldir: "Sıradan çıkar", "Remove from the queue";
+    arkada: "Arkada sürsün", "Continue in the background";
+    izle: "İzle", "Watch";
     @islev
+    sonraki_kuskulu(usize): |n| format!("Sonraki kuşkulu kelime ({n})"), |n| format!("Next uncertain word ({n})");
     kalan(u64): |s| if s < 60 { "1 dakikadan az kaldı".into() } else { format!("Yaklaşık {} dakika kaldı", s.div_ceil(60)) },
         |s| if s < 60 { "Less than a minute left".into() } else { format!("About {} min left", s.div_ceil(60)) };
     kuskulu(usize, usize): |k, t| format!("{t} kelimenin {k} tanesinin yeri kesin değil."),
