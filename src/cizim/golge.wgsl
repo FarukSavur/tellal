@@ -77,6 +77,8 @@ struct HarfC {
     @location(5) uv: vec2f,
     // Fotoğrafın sırası (0 yok).
     @location(6) @interpolate(flat) foto: f32,
+    // Duvara karışma, ışıksız çizim.
+    @location(7) @interpolate(flat) ek: vec2f,
 }
 @vertex fn harf_k(v: HarfG) -> HarfC {
     let m = mat4x4f(v.a, v.b, v.c, v.d);
@@ -93,9 +95,11 @@ struct HarfC {
     c.uv = vec2f(v.yer.x + 0.5, 0.5 - v.yer.y);
     // Yalnız ön yüz fotoğraflıdır.
     c.foto = select(0.0, v.ek.y, v.yon.z > 0.5);
+    c.ek = v.ek.zw;
     return c;
 }
 @fragment fn harf_p(c: HarfC) -> @location(0) vec4f {
+    if c.ek.y > 0.5 { return vec4f(c.renk.rgb * (1.0 + max(c.renk.a, 0.0)), -1.0); }
     var n = normalize(c.yon);
     let bakis = normalize(g.goz.xyz - c.dunya);
     n = select(-n, n, dot(n, bakis) >= 0.0);
@@ -111,12 +115,15 @@ struct HarfC {
     let isik = max(c.renk.a, 0.0);
     var govde = c.renk.rgb;
     let f = textureSample(foto_t, foto_s, c.uv, u32(max(c.foto - 1.0, 0.0))).rgb;
-    if c.foto > 0.5 { govde = f; }
+    if c.foto > 0.5 { govde = f * c.renk.rgb; }
+    govde = mix(govde, g.renk.rgb, c.ek.x);
     let r = govde * (mix(yan, on, c.on) + isik) + vec3f(parlak + kenar * (1.0 - c.on))
         + (govde * 0.8 + 0.12) * siren(c.dunya, n);
     return vec4f(r, c.bulanik);
 }
 @vertex fn golge_k(v: HarfG) -> @builtin(position) vec4f {
+    // Işıksız gösterge gölge de düşürmez: görünmez yere taşınır.
+    if v.ek.w > 0.5 { return vec4f(2.0, 2.0, 2.0, 1.0); }
     return g.isik_vp * mat4x4f(v.a, v.b, v.c, v.d) * vec4f(v.yer, 1.0);
 }
 

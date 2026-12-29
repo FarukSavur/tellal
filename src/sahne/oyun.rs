@@ -1,11 +1,13 @@
 //! Tek sahne: harflerin yeri, girişi, bekleyişi, dağılması.
 
+use super::ara::Ara;
 use super::fizik::{Cikis, Cisim, Iz};
 use super::gorsel::Nesne;
+use super::ses::Ses;
 use super::{Bicim, arac::*, fizik, matris};
 use crate::cizim::kare::{Bicimli, HarfCiz};
 use glam::{Quat, Vec2, Vec3};
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::PI;
 
 /// Kelimenin söylenmeden önce harekete başladığı süre.
 pub const ONCE: f32 = 0.15;
@@ -102,8 +104,8 @@ pub enum Tur {
     Dev,
     /// Sözler konuşma balonunda, telefonda ya da tabelada.
     Pano(PanoTuru, Vec<Pano>),
-    /// Sözsüz bölüm: vuruşla oynayan çubuklar.
-    Ara,
+    /// Sözsüz bölüm: şekiller şarkının sesiyle oynar.
+    Ara(Ara),
 }
 
 #[derive(Debug, Clone)]
@@ -113,8 +115,6 @@ pub struct Sahne {
     pub tur: Tur,
     pub sozcukler: Vec<Sozcuk>,
     pub taslar: Vec<Tas>,
-    /// Ara sahnesinde çubuk sayısı ve alanı.
-    pub cubuk: Option<(usize, Vec2, Vec3)>,
     pub palet: usize,
     pub nesne: Option<Nesne>,
     /// Nesneye yer açmak için sözlerin kayması.
@@ -280,7 +280,11 @@ impl Sahne {
                 d.olcek *= o;
                 Some(d)
             }
-            Tur::Ara => self.girmis(tas, s, t),
+            Tur::Ara(a) => {
+                let mut d = self.girmis(tas, s, t)?;
+                a.yaziyi_ayarla(&mut d, t, s.son);
+                Some(d)
+            }
         }
     }
 
@@ -389,9 +393,12 @@ impl Sahne {
         Some(d)
     }
 
-    pub(super) fn ciz(&self, t: f32, vurus: f32, bicim: Bicim, cikti: &mut Vec<HarfCiz>) {
+    pub(super) fn ciz(&self, t: f32, vurus: f32, ses: &Ses, bicim: Bicim, cikti: &mut Vec<HarfCiz>) {
         if let Some(n) = &self.nesne {
             n.ciz(t, vurus, bicim, cikti);
+        }
+        if let Tur::Ara(a) = &self.tur {
+            a.ciz((self.bas, self.son), t, vurus, ses, bicim, self.tohum, cikti);
         }
         for tas in &self.taslar {
             let Some(d) = self.durus(tas, t) else { continue };
@@ -402,31 +409,9 @@ impl Sahne {
                 renk: tas.renk,
                 isik: d.isik + vurus * 0.12 - tas.yanki as f32 * 0.12,
                 bulanik: d.bulanik,
+                sol: 0.0,
+                duz: false,
             });
-        }
-        if let Some((adet, alan, renk)) = self.cubuk {
-            let mut r = Rast::yeni(self.tohum ^ 5);
-            let gir_ = cik((t - self.bas) / 0.5) * ic((self.son - t) / 0.25);
-            for i in 0..adet {
-                let (f, h) = (r.ara(0.0, TAU), r.ara(1.2, 3.4));
-                let o = (i as f32 + 0.5) / adet as f32 - 0.5;
-                let dalga = 0.5 + 0.5 * (t * h + f).sin();
-                let tepe = 1.0 - (o * 1.7).powi(2);
-                let boy = alan.y * (0.08 + tepe * (0.22 * dalga + 0.6 * vurus * (0.35 + 0.65 * r.oran()))) * gir_;
-                let en = alan.x / adet as f32;
-                cikti.push(HarfCiz {
-                    ag: Bicimli { harf: 'I', yazi: crate::cizim::kare::YaziTipi::Bebas, cizgi: false },
-                    yer: matris(
-                        Vec3::new(o * alan.x, -alan.y * 0.5 + boy * 0.5, 0.0),
-                        Quat::IDENTITY,
-                        // "I" harfinin eni boyunun beşte biri kadardır.
-                        Vec3::new(en * 3.0, boy.max(0.02), en * 0.7),
-                    ),
-                    renk,
-                    isik: vurus * 0.4,
-                    bulanik: 0.0,
-                });
-            }
         }
     }
 
@@ -442,7 +427,7 @@ impl Sahne {
             no.push(i);
             cisim.push(Cisim { yer: d.yer, don: d.don, boyut: tas.boyut * d.olcek });
         }
-        if let Some((n, d)) = self.nesne.as_ref().and_then(|n| Some((n, n.durus(self.son, 0.0)?)))
+        if let Some((n, d)) = self.nesne.as_ref().filter(|n| !n.arka).and_then(|n| Some((n, n.durus(self.son, 0.0)?)))
             && d.yer.x.abs() < 12.0
         {
             no.push(NESNE);
@@ -471,6 +456,8 @@ impl Sahne {
                 renk: tas.renk * (1.0 - 0.45 * ic(g * 2.0)),
                 isik: 0.0,
                 bulanik: ic(g * 3.0) * 0.65,
+                sol: 0.0,
+                duz: false,
             });
         }
     }

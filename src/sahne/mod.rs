@@ -1,10 +1,13 @@
 //! Zamanlanmış sözlerden videonun kurgusu: hangi an ekranda ne var.
 
+pub mod ara;
 pub mod arac;
 mod dizi;
 pub mod fizik;
 pub mod gorsel;
+mod hiz;
 mod oyun;
+pub mod ses;
 pub mod yerlesim;
 
 pub use dizi::kur;
@@ -86,6 +89,8 @@ pub struct Kurgu {
     sirenler: Vec<(f32, f32)>,
     /// Cam gibi kırılan sahnelerin donmuş son kareleri.
     donmus: Vec<Option<Arc<Kare>>>,
+    ses: ses::Ses,
+    hiz: Option<hiz::Hiz>,
     tohum: u64,
 }
 
@@ -107,7 +112,7 @@ impl Kurgu {
 
     /// `t` anının çizim tarifi.
     pub fn kare(&self, t: f32) -> Kare {
-        let mut k = self.duz_kare(t);
+        let mut k = self.duz_kare(t, true);
         let no = self.sahne_no(t);
         // Yeni sahne kısaysa parçalar ondan sonrakinde de uçmayı sürdürür.
         for i in (0..no).rev() {
@@ -129,13 +134,18 @@ impl Kurgu {
         k
     }
 
-    fn duz_kare(&self, t: f32) -> Kare {
+    /// Cam gibi kırılacak karede gösterge bulunmaz; o hep önde ve bütün kalır.
+    fn duz_kare(&self, t: f32, gosterge: bool) -> Kare {
         let no = self.sahne_no(t);
         let s = &self.sahneler[no];
-        let vurus = sonen(&self.vuruslar, t, 9.0);
+        let mut vurus = sonen(&self.vuruslar, t, 9.0);
+        if matches!(s.tur, Tur::Ara(_)) {
+            // Davul girmemiş olabilir; şekiller müziğin kendisiyle de atar.
+            vurus = vurus.max(self.ses.pes(t).powi(2) * 0.8);
+        }
         let palet = &PALETLER[s.palet];
         let mut harfler = Vec::new();
-        s.ciz(t, vurus, self.bicim, &mut harfler);
+        s.ciz(t, vurus, &self.ses, self.bicim, &mut harfler);
         // Biten sahnelerin dağılan harfleri.
         for e in self.sahneler[..no].iter().rev() {
             if t - e.son >= fizik::SURE {
@@ -174,8 +184,12 @@ impl Kurgu {
             .iter()
             .map(|(a, b)| ic((t - a) / 0.15) * ic((b - t) / 0.3) * 0.32)
             .fold(0.0, f32::max);
+        let kamera = self.kamera(s, t, vurus);
+        if let Some(h) = self.hiz.as_ref().filter(|_| gosterge) {
+            h.ciz(t, &kamera, self.bicim, &mut harfler);
+        }
         Kare {
-            kamera: self.kamera(s, t, vurus),
+            kamera,
             isik_yonu: Vec3::new(-0.45 + (t * 0.31).sin() * 0.35, 0.75, 1.0 + (t * 0.23).cos() * 0.15),
             duvar,
             harfler,
@@ -206,14 +220,26 @@ impl Kurgu {
         let yatay = yan * (0.42 * (1.0 - cik(g / 0.7)) + 0.075 + 0.045 * (t * 0.7).sin());
         let dikey = r.ara(-0.07, 0.1) * (1.0 - 0.5 * cik(g / 0.8)) + 0.02 * (t * 0.9).cos();
         let yakin = 1.05 - 0.05 * ic(g / 4.0) - 0.10 * yumusak((g - 1.5) / 5.0) - 0.022 * vurus;
-        let u = UZAKLIK * yakin;
+        // Söz yaklaşırken kamera içeri çekilir.
+        let ger = if let Tur::Ara(a) = &s.tur { a.gergin(t, s.son) } else { 0.0 };
+        // Yazılı sahnede az yaklaşılır ki ad kenarlardan taşmasın.
+        let ice = if s.sozcukler.is_empty() { 0.24 } else { 0.05 };
+        // Gösterge köşeye yerleşirken sözler ona yer açar.
+        let yer = self.hiz.as_ref().map_or(0.0, |h| h.yer(t));
+        let (uzak, acil) = match self.bicim {
+            Bicim::Yatay => (0.17, Vec3::X * 1.35),
+            Bicim::Dikey => (0.12, Vec3::Y * -1.45),
+        };
+        let u = UZAKLIK * yakin * (1.0 - ice * ger * ger) * (1.0 + uzak * yer);
+        let acil = acil * yer;
         let sars = sonen(&self.sarsintilar, t, 8.0) * s.guc;
         let titre = |a: f32, b: f32| ((t * a).sin() + (t * b + 1.3).sin()) * 0.5 * sars * 0.30;
         let kay = Vec3::new(titre(71.0, 113.0), titre(89.0, 97.0), 0.0);
         Kamera {
-            goz: Vec3::new(yatay.sin() * dikey.cos(), dikey.sin(), yatay.cos() * dikey.cos()) * u + kay,
-            hedef: kay * 0.6,
+            goz: Vec3::new(yatay.sin() * dikey.cos(), dikey.sin(), yatay.cos() * dikey.cos()) * u + kay + acil,
+            hedef: kay * 0.6 + acil,
             donus: yan * 0.02 * (t * 0.5).sin()
+                + yan * 0.10 * ger * ger
                 + titre(61.0, 83.0) * 0.05
                 + sonen(&self.donusler, t, 2.6) * yan * 0.28,
             aci: self.bicim.aci(),

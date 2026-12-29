@@ -8,7 +8,8 @@ use crate::kayit::{self, Kalite};
 use crate::modeller;
 use crate::proje::{self, Adim};
 use crate::sahne::{self, Baslik, Bicim};
-use crate::surec;
+use crate::sahne::{gorsel::Sus, ses::Ses};
+use crate::{ses, surec};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
@@ -30,6 +31,9 @@ pub struct Istek {
     pub aralik: Option<(f32, f32)>,
     #[serde(default)]
     pub anahtarlar: Anahtarlar,
+    /// Okuma hızı göstergesi videoya eklenir.
+    #[serde(default)]
+    pub hiz: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -55,7 +59,10 @@ fn yap(i: &Istek) -> Result<Haber> {
         bildir(&Haber::Ilerleme(Adim::Gorsel, o));
     });
     bildir(&Haber::Ilerleme(Adim::Kayit, 0.0));
-    let kurgu = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, i.bicim, i.tohum, &i.baslik, g.sus());
+    // Ses yalnız şekilleri oynatır; okunamazsa video yine yapılır.
+    let ses = ses::oku(&i.sarki, 22050, 1).map(|o| Ses::olc(&o, 22050)).unwrap_or_default();
+    let sus = Sus { ses: Some(&ses), hiz: i.hiz, ..g.sus() };
+    let kurgu = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, i.bicim, i.tohum, &i.baslik, sus);
     let (a, b) = i.aralik.unwrap_or((0.0, s.sure));
     let video = kayit::kaydet(
         &kayit::Istek {
@@ -185,6 +192,7 @@ mod testler {
             klasor: klasor.into(),
             aralik: None,
             anahtarlar: Default::default(),
+            hiz: false,
         }
     }
 

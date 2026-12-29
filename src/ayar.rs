@@ -1,4 +1,4 @@
-//! Son seçilen biçim ve kalite.
+//! Son seçilen biçim, kalite ve gösterge.
 
 use crate::kayit::Kalite;
 use crate::sahne::Bicim;
@@ -11,11 +11,13 @@ use std::path::{Path, PathBuf};
 pub struct Ayar {
     pub bicim: Bicim,
     pub kalite: Kalite,
+    /// Okuma hızı göstergesi.
+    pub hiz: bool,
 }
 
 impl Default for Ayar {
     fn default() -> Self {
-        Self { bicim: Bicim::Yatay, kalite: Kalite::K4 }
+        Self { bicim: Bicim::Yatay, kalite: Kalite::K4, hiz: false }
     }
 }
 
@@ -50,7 +52,7 @@ mod testler {
         let g = tempfile::tempdir().unwrap();
         let y = g.path().join("a/ayar.json");
         assert_eq!(Ayar::dosyadan(&y), Ayar::default());
-        let a = Ayar { bicim: Bicim::Dikey, kalite: Kalite::K1080 };
+        let a = Ayar { bicim: Bicim::Dikey, kalite: Kalite::K1080, hiz: true };
         a.dosyaya(&y).unwrap();
         assert_eq!(Ayar::dosyadan(&y), a);
         std::fs::write(&y, "{bozuk").unwrap();

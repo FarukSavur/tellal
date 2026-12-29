@@ -70,6 +70,15 @@ Parantez içindeki sözler geri vokal sayılır, küçük ve soluk çizilir. Her
 
 Geçişler: harfler yere yığılır, dışarı saçılır ya da yandan süpürülür. Nakarata girerken ve "kır, parça" gibi sözlerde **bütün sahne cam gibi kırılır**; yeni sahne parçaların arkasından çıkar. Cam, etkisi azalmasın diye 9 saniyede en çok bir kez kırılır.
 
+### Sözsüz bölümler, gösterge ve görsel çeşidi (0.3.0)
+
+- İki saniyeden uzun sözsüz bölüm yaklaşık 5,5 saniyelik sahnelere bölünür; kesimler yakındaki güçlü vuruşa oturur. Havalar: Girdap, Kapılar, Dalga, Plak ve yeterli fotoğraf varsa Galeri. Şekiller davulla değil şarkının bütün sesiyle oynar, çünkü girişte davul çoğu zaman yoktur.
+- Söze geçmeden önceki son sahne gerilir: kamera yaklaşır, bir an kararır, ilk söz ışıkla girer.
+- Çıkış en az 6,1 saniyeyse son sahne Mozaik olur: şarkının sözleri şarkının adını örer.
+- Gösterge saniyedeki heceyi verir (Türkçede hece sayısı ünlü sayısıdır). Ölçü 0,85 saniye geriye, 0,35 saniye ileriye bakan yumuşak bir penceredir. Üst üste yığılmış heceler söylenebilir aralığa yayılır ki yanlış zamanlanan kelimeler rekor kırmasın. Geri vokal sayılmaz.
+- Yinelenen kelime ve nakarat her gelişinde başka görsel alır. Görsel yanda ya da sözlerin arkasında, dev ve soluk durur.
+- Pixabay dakikada 100 aramaya izin verir; uygulama 90'da bekler.
+
 ## Biçim ve kalite
 
 Video yapılırken seçilir, son seçim hatırlanır.

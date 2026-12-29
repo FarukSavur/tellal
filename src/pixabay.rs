@@ -4,11 +4,16 @@ use anyhow::{Result, anyhow, bail};
 use reqwest::StatusCode;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 /// Bütün aramalar ve indirmeler bu sürede bitmezse video eldekilerle yapılır.
-const TOPLAM: Duration = Duration::from_secs(150);
+const TOPLAM: Duration = Duration::from_secs(210);
+/// Pixabay dakikada 100 aramaya izin verir.
+const DAKIKADA: usize = 90;
+const DAKIKA: Duration = Duration::from_secs(60);
 /// Bu kadar başarısız indirmeden sonra yenisi denenmez.
 const EN_COK_HATA: usize = 4;
 
@@ -55,6 +60,8 @@ pub struct Pixabay {
     kok: String,
     bitis: Instant,
     hatalar: AtomicUsize,
+    /// Son aramaların anları.
+    aramalar: Mutex<VecDeque<Instant>>,
 }
 
 impl Pixabay {
@@ -70,6 +77,7 @@ impl Pixabay {
                 .build()?,
             bitis: Instant::now() + TOPLAM,
             hatalar: AtomicUsize::new(0),
+            aramalar: Mutex::default(),
             // Değişken, sınama sunucusu içindir.
             kok: std::env::var("TELLAL_PIXABAY").unwrap_or_else(|_| "https://pixabay.com/api/".into()),
         })
@@ -90,6 +98,46 @@ impl Pixabay {
     }
 
     fn sor<T: serde::de::DeserializeOwned>(&self, yol: &str, sorgu: &str, secenek: &[(&str, &str)]) -> Result<Vec<T>> {
+        for kalan in (0..3).rev() {
+            self.sira_bekle()?;
+            match self.bir_kez(yol, sorgu, secenek)? {
+                Ok(y) => return Ok(y),
+                Err(sure) if kalan > 0 => self.uyu(sure)?,
+                Err(_) => {}
+            }
+        }
+        bail!("Pixabay istek sınırı doldu.")
+    }
+
+    /// Dakikadaki arama sınırı dolduysa yer açılana dek bekler.
+    fn sira_bekle(&self) -> Result<()> {
+        loop {
+            let bekle = {
+                let mut a = self.aramalar.lock().unwrap();
+                while a.front().is_some_and(|t| t.elapsed() >= DAKIKA) {
+                    a.pop_front();
+                }
+                if a.len() < DAKIKADA {
+                    a.push_back(Instant::now());
+                    return Ok(());
+                }
+                DAKIKA.saturating_sub(a[0].elapsed())
+            };
+            self.uyu(bekle)?;
+        }
+    }
+
+    /// Süre yetmeyecekse beklemeden hata verir.
+    fn uyu(&self, sure: Duration) -> Result<()> {
+        if self.bitis.saturating_duration_since(Instant::now()) <= sure {
+            bail!("Pixabay istek sınırı doldu.");
+        }
+        std::thread::sleep(sure + Duration::from_millis(50));
+        Ok(())
+    }
+
+    /// İstek sınırına takılırsa sunucunun beklenmesini istediği süreyi döner.
+    fn bir_kez<T: serde::de::DeserializeOwned>(&self, yol: &str, sorgu: &str, secenek: &[(&str, &str)]) -> Result<Result<Vec<T>, Duration>> {
         let sure = self.kalan()?;
         let y = self
             .istemci
@@ -103,14 +151,21 @@ impl Pixabay {
         match y.status() {
             StatusCode::OK => {}
             StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => bail!("Pixabay anahtarı kabul etmedi."),
-            StatusCode::TOO_MANY_REQUESTS => bail!("Pixabay istek sınırı doldu."),
+            StatusCode::TOO_MANY_REQUESTS => {
+                let sn = y.headers().get("X-RateLimit-Reset").and_then(|s| s.to_str().ok()?.parse().ok()).unwrap_or(20);
+                return Ok(Err(Duration::from_secs(sn).min(DAKIKA)));
+            }
             d => bail!("Pixabay {d} yanıtını verdi."),
         }
-        Ok(y.json::<Yanit<T>>().map_err(|h| anyhow!("Pixabay yanıtı okunamadı: {}", h.without_url()))?.hits)
+        Ok(Ok(y.json::<Yanit<T>>().map_err(|h| anyhow!("Pixabay yanıtı okunamadı: {}", h.without_url()))?.hits))
     }
 
     pub fn sina(&self) -> Result<()> {
-        self.ara("music", &[("per_page", "3")]).map(drop)
+        // Düğmeye basan bekletilmez: sınır dolduysa hemen söylenir.
+        match self.bir_kez::<Gorsel>("", "music", &[("per_page", "3")])? {
+            Ok(_) => Ok(()),
+            Err(_) => bail!("Pixabay istek sınırı doldu."),
+        }
     }
 
     /// Bir isteğe ayrılabilecek süre; hak bittiyse hata.
@@ -128,11 +183,50 @@ impl Pixabay {
     }
 
     pub fn indir(&self, adres: &str) -> Result<Vec<u8>> {
-        let sure = self.kalan()?;
-        let y = self.istemci.get(adres).timeout(sure).send().and_then(|y| y.error_for_status()).and_then(|y| y.bytes());
+        let y = self.film_indir(adres);
         if y.is_err() {
             self.hatalar.fetch_add(1, Ordering::Relaxed);
         }
+        y
+    }
+
+    /// Filmler büyüktür, yavaş hatta inmeyebilir; bu, fotoğraflardan vazgeçirmez.
+    pub fn film_indir(&self, adres: &str) -> Result<Vec<u8>> {
+        let sure = self.kalan()?;
+        let y = self.istemci.get(adres).timeout(sure).send().and_then(|y| y.error_for_status()).and_then(|y| y.bytes());
         Ok(y.map_err(|h| anyhow!("Görsel indirilemedi: {}", h.without_url()))?.to_vec())
+    }
+}
+
+#[cfg(test)]
+mod testler {
+    use super::*;
+    use std::io::{Read, Write};
+
+    #[test]
+    fn sinama_sinirda_bekletmez() {
+        let d = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let p = Pixabay::sinama(&format!("http://{}/", d.local_addr().unwrap()));
+        std::thread::spawn(move || {
+            let (mut b, _) = d.accept().unwrap();
+            let _ = b.read(&mut [0; 4096]);
+            let _ = b.write_all(b"HTTP/1.1 429 Too Many\r\nX-RateLimit-Reset: 50\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        });
+        let an = Instant::now();
+        assert!(p.sina().unwrap_err().to_string().contains("sınırı"));
+        assert!(an.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn inmeyen_filmler_fotograflari_durdurmaz() {
+        let p = Pixabay::sinama("http://127.0.0.1:9/");
+        for _ in 0..EN_COK_HATA {
+            assert!(p.film_indir("http://127.0.0.1:9/a").is_err());
+        }
+        assert!(!p.tukendi());
+        for _ in 0..EN_COK_HATA {
+            assert!(p.indir("http://127.0.0.1:9/a").is_err());
+        }
+        assert!(p.tukendi());
     }
 }

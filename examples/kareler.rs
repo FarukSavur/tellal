@@ -13,7 +13,10 @@ fn main() -> anyhow::Result<()> {
     let kat: u32 = std::env::var("KAT").map_or(1, |k| k.parse().unwrap());
     let (en, boy) = (en * kat, boy * kat);
     let a_tohum: u64 = a[2].parse()?;
-    let baslik = Baslik { ad: "Zeytin Dalı".into(), sanatci: "Deneme".into() };
+    let baslik = Baslik {
+        ad: std::env::var("AD").unwrap_or("Zeytin Dalı".into()),
+        sanatci: std::env::var("SANATCI").unwrap_or("Deneme".into()),
+    };
     // GORSEL klasöründeki `.gorsel` önbelleği ve SOZ dosyası verilirse nesneler de gelir.
     let g = match std::env::var("SOZ") {
         Ok(y) => {
@@ -30,12 +33,17 @@ fn main() -> anyhow::Result<()> {
         Err(_) => Default::default(),
     };
     eprintln!("{} görsel, {} fotoğraf, {:?} film, {:?}", g.gorseller.len(), g.fotolar.len(), g.zeminler, g.uyari);
-    let k = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, b, a_tohum, &baslik, g.sus());
+    // SARKI verilirse şekiller onun sesiyle oynar; HIZ göstergeyi açar.
+    let ses = std::env::var("SARKI").ok().and_then(|y| tellal::ses::oku(y.as_ref(), 22050, 1).ok());
+    let ses = ses.map(|o| sahne::ses::Ses::olc(&o, 22050));
+    let sus = sahne::gorsel::Sus { ses: ses.as_ref(), hiz: std::env::var("HIZ").is_ok(), ..g.sus() };
+    let k = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, b, a_tohum, &baslik, sus);
     if a[4] == "liste" {
         for s in &k.sahneler {
             let ad = format!("{:?}", s.tur);
             let ad: String = ad.chars().take_while(|c| c.is_alphabetic()).collect();
             let soz: Vec<_> = s.sozcukler.iter().map(|w| format!("{:?}", w.giris)).collect();
+            let ad = if let sahne::Tur::Ara(a) = &s.tur { format!("{ad}:{:?}", a.hava) } else { ad };
             println!("{:.2}-{:.2} {ad}{} p{} {:?} {}", s.bas, s.son, if s.nesne.is_some() { "+N" } else { "" }, s.palet, s.cikis, soz.join(" "));
         }
         return Ok(());
@@ -50,7 +58,10 @@ fn main() -> anyhow::Result<()> {
             boyut: tellal::kayit::boyut(b, if kat > 1 { tellal::kayit::Kalite::K4 } else { tellal::kayit::Kalite::K1080 }),
             klasor: a[5].as_ref(),
             ad: &a[1],
-            aralik: (0.0, s.sure),
+            aralik: match std::env::var("ARALIK") {
+                Ok(a) => a.split_once('-').map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap(),
+                Err(_) => (0.0, s.sure),
+            },
         };
         println!("{}", tellal::kayit::kaydet(&i, &mut |_| true)?.display());
         return Ok(());

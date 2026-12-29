@@ -726,10 +726,12 @@ impl Motor {
                 kume.entry(h.ag).or_default().push(Ornek {
                     yer: h.yer,
                     renk: h.renk.extend(h.isik).into(),
-                    ek: match h.ag.yazi {
-                        YaziTipi::Foto(no) => [h.bulanik, f32::from(no) + 1.0, 0.0, 0.0],
-                        _ => [h.bulanik, 0.0, 0.0, 0.0],
-                    },
+                    ek: [
+                        h.bulanik,
+                        if let YaziTipi::Foto(no) = h.ag.yazi { f32::from(no) + 1.0 } else { 0.0 },
+                        h.sol,
+                        f32::from(u8::from(h.duz)),
+                    ],
                 });
             }
             let harfler = kume
@@ -966,6 +968,8 @@ mod testler {
             renk: Vec3::new(1.0, 0.7, 0.0),
             isik: 0.0,
             bulanik: 0.0,
+            sol: 0.0,
+            duz: false,
         }
     }
 

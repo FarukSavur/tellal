@@ -21,7 +21,10 @@
 - **Söze göre etki.** "Ateş" kıvılcım saçar, "bomba" ekranı sarsar, "dön" kamerayı döndürür.
 - **Önemli kelimelere nesne.** Sözlerin yanında polis arabası, telefon, uçak ya da yağan para belirir. Polis, ambulans ve itfaiye sözlerinde kırmızı mavi siren ışığı yanar.
 - **Balon, telefon ve tabela.** Bazı satırlar konuşma balonunda, telefon ekranında ya da sallanan tabelada yazar.
-- **Nakaratı tanır.** Aynı nakarat aynı sahneyle, her seferinde biraz daha güçlü gelir.
+- **Nakaratı tanır.** Aynı nakarat aynı gösteriyle, her seferinde biraz daha güçlü ve başka bir görselle gelir.
+- **Sözsüz bölümler de canlı.** Giriş, ara ve çıkış birkaç sahneye bölünür: harf girdabı, müzikle dalgalanan kutular, iç içe kapılar, plak. Söz yaklaşırken sahne gerilir.
+- **Mozaik kapanış.** Çıkışta şarkının bütün sözleri uçarak gelir ve şarkının adını örer.
+- **Okuma hızı göstergesi (isteğe bağlı).** Köşedeki kadran saniyede söylenen heceyi, toplam heceyi ve rekoru gösterir.
 - **Yatay veya dikey, 4K veya 1080p**, saniyede 60 kare.
 - **Karıştır:** aynı şarkıyı başka sahneler ve renklerle yeniden yapar.
 

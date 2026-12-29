@@ -49,6 +49,8 @@ metinler! {
     kalite: "Kalite", "Quality";
     k4: "4K, 60 kare", "4K, 60 fps";
     k1080: "1080p, 60 kare", "1080p, 60 fps";
+    hiz: "Okuma hızı göstergesi", "Speed gauge";
+    hiz_acik: "Saniyede kaç hece söylendiğini köşede gösterir", "Shows syllables sung per second in the corner";
     yap: "Videoyu yap", "Make the video";
     vazgec: "Vazgeç", "Cancel";
     adim_model: "Dinleme modeli indiriliyor", "Downloading the listening model";

@@ -82,12 +82,14 @@ fn oku(uv: vec2f) -> vec3f {
 }
 @fragment fn son_p(t: Tam) -> @location(0) vec4f {
     let m = t.uv - 0.5;
-    let kay = m * dot(m, m) * g.efekt.y * 0.09 + vec2f(g.efekt.y * 0.0015, 0.0);
+    // Işıksız gösterge (eksi alfa) mercek kusurlarından etkilenmez: küçük yazıları okunur kalır.
+    let net = step(textureSampleLevel(a, s, t.uv, 0.0).a, -0.3);
+    let kay = (m * dot(m, m) * g.efekt.y * 0.09 + vec2f(g.efekt.y * 0.0015, 0.0)) * (1.0 - net);
     var r = vec3f(oku(t.uv + kay).r, oku(t.uv).g, oku(t.uv - kay).b);
     r += textureSampleLevel(c, s, t.uv, 0.0).rgb * 0.10;
     let en = g.ek.z;
     let v = m * vec2f(max(en, 1.0), max(1.0 / en, 1.0)) / max(max(en, 1.0 / en) * 0.72, 1.0);
-    r *= 1.0 - smoothstep(0.25, 0.95, length(v)) * 0.75;
+    r *= 1.0 - smoothstep(0.25, 0.95, length(v)) * 0.75 * (1.0 - net);
     r = mix(r, vec3f(1.0), clamp(g.efekt.x, 0.0, 1.0));
     r *= 1.0 - clamp(g.efekt.z, 0.0, 1.0);
     // Yalnız parlak uçlar yumuşatılır, palet renkleri değişmez.

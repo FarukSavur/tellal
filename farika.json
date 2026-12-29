@@ -1,7 +1,7 @@
 {
   "kimlik": "tellal",
   "ad": "Tellal",
-  "surum": "0.2.0",
+  "surum": "0.3.0",
   "program": "tellal",
   "uygulama_kimligi": "io.tellal.Tellal",
   "renk": ["#ffc02e", "#c4202c"],
@@ -19,7 +19,8 @@
       "Kelimeler dev boyda girip uzaklaşır, çarpışır, düşer; sahne cam gibi kırılır.",
       "Önemli kelimelerde polis arabası, telefon, uçak gibi nesneler gelir; siren sözünde ışıklar yanar.",
       "İsteğe bağlı: Pixabay anahtarınla gerçek fotoğraf ve arka plan videosu kullanır, Claude anahtarınla görselleri sözlerin anlamına göre seçtirir. Claude'a sözlerin tamamı gönderilir.",
-      "Nakaratı tanır, her seferinde biraz daha güçlü gösterir.",
+      "Nakaratı tanır; her seferinde biraz daha güçlü ve başka bir görselle gösterir.",
+      "İsteğe bağlı okuma hızı göstergesi saniyede söylenen heceyi, toplamı ve rekoru gösterir.",
       "Yatay veya dikey, 4K veya 1080p, saniyede 60 kare.",
       "Karıştır düğmesi aynı şarkıyı başka sahne ve renklerle yeniden yapar."
     ],
@@ -28,25 +29,26 @@
       "Words fly in huge and recede, collide and fall; scenes shatter like glass.",
       "Objects such as a police car, a phone or a plane appear with important words; sirens light up the scene.",
       "Optional: with your Pixabay key it uses real photos and background videos, and with your Claude key the images are chosen by the meaning of the lyrics. The full lyrics are sent to Claude.",
-      "Recognizes the chorus and makes it a little stronger each time.",
+      "Recognizes the chorus and makes it a little stronger each time, with another image.",
+      "An optional gauge shows syllables per second, the total and the record.",
       "Landscape or portrait, 4K or 1080p, at 60 frames per second.",
       "Shuffle remakes the same song with other scenes and colors."
     ]
   },
   "yenilikler": {
     "tr": [
-      "Önemli kelimelerde nesneler ekrana gelir: geçer, uçar, titrer, yağar, düşer.",
-      "Polis, ambulans ve itfaiye sözlerinde kırmızı mavi siren ışığı yanar.",
-      "Sözler konuşma balonunda, telefonda ve sallanan tabelada da görünür.",
-      "Ayarlar'a Pixabay anahtarı girersen gerçek fotoğraflar ve bulanık arka plan videoları kullanılır.",
-      "Ayarlar'a Claude anahtarı girersen görseller sözlerin anlamına göre seçilir. Sözler Anthropic'e gönderilir, kullanım hesabından ücretlenir."
+      "Giriş, ara ve çıkış artık hareketli sahnelerle geçer; söz yaklaşırken sahne gerilir.",
+      "Çıkışta şarkının bütün sözleri uçarak gelir ve şarkının adını örer.",
+      "Yeni seçenek: okuma hızı göstergesi. Saniyede söylenen heceyi, toplam heceyi ve rekoru videoda gösterir.",
+      "Görseller daha sık gelir; aynı kelime ya da nakarat her seferinde başka bir görsel alır.",
+      "Bazı görseller sözlerin arkasında dev boyda durur."
     ],
     "en": [
-      "Objects appear with important words: they pass by, fly, shake, rain down or drop.",
-      "Words for police, ambulance and fire engine light the scene with a red and blue siren.",
-      "Lyrics also appear in speech bubbles, on a phone and on a swinging sign.",
-      "Add a Pixabay key in Settings to use real photos and blurred background videos.",
-      "Add a Claude key in Settings to choose the images by the meaning of the lyrics. The lyrics are sent to Anthropic and usage is billed to your account."
+      "Intros, breaks and outros now play as moving scenes, and tension builds as the lyrics approach.",
+      "In the outro all the lyrics fly in and weave the title of the song.",
+      "New option: a speed gauge that shows syllables per second, the total and the record in the video.",
+      "Images appear more often, and a repeated word or chorus gets another image each time.",
+      "Some images stand huge behind the words."
     ]
   },
   "ekran": { "tr": "docs/ekran.png", "en": "docs/ekran-en.png" },

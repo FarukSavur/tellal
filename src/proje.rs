@@ -58,7 +58,10 @@ pub fn zamanla(
     let eski: Option<Sonuc> =
         std::fs::read(&kayit).ok().and_then(|v| serde_json::from_slice(&v).ok());
     let deneme = match eski {
-        Some(s) if !yeniden_sina(&s, modeller::whisper().is_some()) => return Ok(s),
+        Some(mut s) if !yeniden_sina(&s, modeller::whisper().is_some()) => {
+            kopuklari_bagla(&mut s.kelimeler);
+            return Ok(s);
+        }
         Some(s) => s.deneme,
         None => 0,
     };
@@ -91,6 +94,7 @@ pub fn zamanla(
     sagla::duzelt(&mut z, duyulan.as_deref().unwrap_or_default(), &olasilik);
     ac(&mut z, sure);
     sirala(&mut z, sure);
+    kopuklari_bagla(&mut z);
     let sonuc =
         Sonuc {
             kelimeler: z,
@@ -101,6 +105,25 @@ pub fn zamanla(
         };
     std::fs::write(&kayit, serde_json::to_vec(&sonuc)?)?;
     Ok(sonuc)
+}
+
+/// Girişteki bir gürültüye takılan ilk kelimeyi satırının yanına taşır:
+/// aynı satır içinde altı saniye susulmaz. İyi duyulan kelimeye ve birden çok
+/// uzun arası olan satıra dokunulmaz; böylece ikinci kez çağrılınca bir şey değişmez.
+fn kopuklari_bagla(z: &mut [Zamanli]) {
+    let satir = z.iter().take_while(|k| k.satir == z[0].satir).count();
+    let aralar: Vec<usize> = (1..satir).filter(|&i| z[i].bas - z[i - 1].son > 6.0).collect();
+    let [i] = aralar[..] else { return };
+    if i > 3 || z[..i].iter().any(|k| k.guven > 0.4) {
+        return;
+    }
+    let sinir = z[i].bas;
+    for n in 0..i {
+        let sure = (z[n].son - z[n].bas).clamp(0.1, 0.4);
+        z[n].son = sinir - 0.4 * (i - 1 - n) as f32;
+        z[n].bas = z[n].son - sure;
+        z[n].kuskulu = true;
+    }
 }
 
 /// Sınanmadan saklanan sonuç, araç artık varsa birkaç kez daha denenir.
@@ -186,6 +209,25 @@ pub fn sirala(z: &mut [Zamanli], sure: f32) {
 #[cfg(test)]
 mod testler {
     use super::*;
+
+    #[test]
+    fn kopuk_ilk_kelime_satirina_doner() {
+        let k = |satir, bas: f32| Zamanli { satir, bas, son: bas + 0.2, ..Default::default() };
+        let mut z = vec![k(0, 2.7), k(0, 36.9), k(0, 37.3), k(1, 50.0)];
+        kopuklari_bagla(&mut z);
+        assert!((z[0].son - 36.9).abs() < 1e-4 && z[0].bas < z[0].son && z[1].bas == 36.9);
+        // Satır bitip müzik çaldıysa dokunulmaz.
+        let mut z = vec![k(0, 2.7), k(1, 36.9)];
+        kopuklari_bagla(&mut z);
+        assert_eq!(z[0].bas, 2.7);
+        // İki uzun ara ya da iyi duyulan kelime: gerçekten böyle söylenmiş olabilir.
+        let mut z = vec![k(0, 2.7), k(0, 36.9), k(0, 44.5)];
+        kopuklari_bagla(&mut z);
+        assert_eq!((z[0].bas, z[1].bas), (2.7, 36.9));
+        let mut z = vec![Zamanli { guven: 0.9, ..k(0, 2.7) }, k(0, 20.0)];
+        kopuklari_bagla(&mut z);
+        assert_eq!(z[0].bas, 2.7);
+    }
 
     #[test]
     fn yeri_olmayan_kelime_araya_girer() {

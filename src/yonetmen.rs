@@ -20,9 +20,10 @@ Hangi kelimede hangi nesnenin geleceğini seç.
 
 Seçerken:
 - Sözün anlamına bak, kelimenin sözlük karşılığına değil. Mecazı, deyimi ve argoyu anla: \"kafam bozuk\" için kafa gösterilmez.
-- Her kelimeye görsel koyma. Hikâyeyi taşıyan ya da göze çarpan yerleri seç; yaklaşık her iki üç satırda bir yeter.
-- Nakarat her gelişinde aynı görseli kullan.
-- Aynı görseli nakarat dışında tekrarlama.
+- Görseller sık gelsin: satırların çoğunda bir tane olsun, bir satıra ikiden çok koyma. Görselsiz art arda iki satırdan fazla bırakma. İstenen sayı sözlerden sonra yazar.
+- Satırda doğrudan bir nesne geçmiyorsa sözün duygusunu ya da benzetmesini taşıyan somut bir nesne bul: yalnızlık için boş sandalye, sabır için kum saati gibi.
+- Aynı aramayı iki kez kullanma. Nakarat ya da aynı kelime yeniden gelince aynı anlamı taşıyan başka bir nesne seç: \"ateş\" için bir gelişinde kibrit, ötekinde meşale, sonrakinde kamp ateşi gibi.
+- Hareketleri de çeşitlendir; art arda aynı hareketi verme.
 - Tek başına, kenarları belli, fotoğrafı bulunabilen somut bir nesne, araç, hayvan ya da yapı seç. Soyut kavram, kalabalık ve manzara seçme.
 - Gerçek kişileri, markaları ve logoları seçme.
 
@@ -96,6 +97,12 @@ fn sozler_metni(k: &[Kelime]) -> String {
     s
 }
 
+/// İstenen görsel sayısı: satırların dörtte üçü, ama videoya sığacak kadar.
+fn en_az(k: &[Kelime]) -> usize {
+    let satir = k.iter().map(|k| k.satir).collect::<std::collections::BTreeSet<_>>().len();
+    (satir * 3 / 4).clamp(1, 48)
+}
+
 /// Geçersiz kelime numaralarını ve boş aramaları atar, kelime sırasına koyar.
 fn ayikla(Plan { secimler: mut s, zeminler: mut y }: Plan, adet: usize) -> Plan {
     y.retain(|y| y.kelime < adet && !y.arama.trim().is_empty());
@@ -110,7 +117,7 @@ fn ayikla(Plan { secimler: mut s, zeminler: mut y }: Plan, adet: usize) -> Plan 
 async fn sor(c: &Client, k: &[Kelime]) -> Result<Plan> {
     let istek = MessageCreateParams::new(
         MODEL,
-        [BetaMessageParam::user(format!("<sozler>\n{}\n</sozler>", sozler_metni(k)))],
+        [BetaMessageParam::user(format!("<sozler>\n{}\n</sozler>\n\nEn az {}, en çok {} görsel seç.", sozler_metni(k), en_az(k), (en_az(k) * 5 / 4).min(60)))],
         EN_COK_CIKTI,
     )
     .system(GOREV)
@@ -171,6 +178,7 @@ mod testler {
     #[test]
     fn plan_okunur_ve_ayiklanir() {
         let k = soz::coz("Polis geldi\nSokak <boş>");
+        assert_eq!((en_az(&k), en_az(&soz::coz(&"bir iki\n".repeat(200)))), (1, 48));
         assert_eq!(sozler_metni(&k).trim(), "0:Polis 1:geldi\n2:Sokak 3:boş");
         let s = |kelime: usize, arama: &str| {
             format!(r#"{{"kelime":{kelime},"arama":"{arama}","yedek":"car","hareket":"Gecer","siren":true}}"#)

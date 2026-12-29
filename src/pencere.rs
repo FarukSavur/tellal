@@ -28,6 +28,7 @@ pub struct Pencere {
     pub sozler: gtk::TextView,
     yatay: gtk::ToggleButton,
     kalite: adw::ComboRow,
+    hiz: adw::SwitchRow,
     yap: gtk::Button,
     adim: gtk::Label,
     yuzde: gtk::Label,
@@ -181,6 +182,8 @@ impl Pencere {
             .css_classes(["boxed-list"])
             .build();
         kalite_liste.append(&kalite);
+        let hiz = adw::SwitchRow::builder().title(m.hiz).subtitle(m.hiz_acik).active(ayar.hiz).build();
+        kalite_liste.append(&hiz);
         let yap = gtk::Button::builder()
             .label(m.yap)
             .css_classes(["suggested-action", "pill"])
@@ -310,6 +313,7 @@ impl Pencere {
             sozler,
             yatay,
             kalite,
+            hiz,
             yap,
             adim,
             yuzde,
@@ -531,6 +535,7 @@ impl Pencere {
             klasor: kayit::klasor(),
             aralik: None,
             anahtarlar: Default::default(),
+            hiz: self.hiz.is_active(),
         })
     }
 
@@ -538,7 +543,7 @@ impl Pencere {
     fn baslat(self: &Rc<Self>, eski: Option<Istek>) {
         let Some(mut i) = eski.or_else(|| self.ekrandaki_istek()) else { return };
         i.tohum = u64::from(glib::random_int()) + 1;
-        Ayar { bicim: i.bicim, kalite: i.kalite }.yaz();
+        Ayar { bicim: i.bicim, kalite: i.kalite, hiz: i.hiz }.yaz();
         self.durdur();
         self.calisiyor.set(true);
         self.istek.replace(Some(i.clone()));

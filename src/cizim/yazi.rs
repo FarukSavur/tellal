@@ -1,6 +1,6 @@
 //! Yazı tiplerinden gövdeli 3B harf ağları.
 
-use super::kare::{Bicimli, YaziTipi};
+use super::kare::{Bicimli, YaziTipi, sekil as tur};
 use bytemuck::{Pod, Zeroable};
 use lyon_tessellation::geometry_builder::{BuffersBuilder, VertexBuffers};
 use lyon_tessellation::math::{Point, point};
@@ -61,7 +61,7 @@ fn tip(y: YaziTipi) -> &'static Tip {
         YaziTipi::Anton => {
             ANTON.get_or_init(|| kur(include_bytes!("../../yazi/Anton-Regular.ttf")))
         }
-        YaziTipi::Nesne(_) | YaziTipi::Foto(_) | YaziTipi::Levha(..) => unreachable!("görsel yazı tipi değildir"),
+        YaziTipi::Nesne(_) | YaziTipi::Foto(_) | YaziTipi::Levha(..) | YaziTipi::Sekil => unreachable!("görsel yazı tipi değildir"),
     }
 }
 
@@ -137,6 +137,9 @@ pub fn ag(b: Bicimli) -> Ag {
     if let YaziTipi::Levha(en, boy) = b.yazi {
         return levha(en as f32 / 10.0, boy as f32 / 10.0, b.harf);
     }
+    if b.yazi == YaziTipi::Sekil {
+        return sekil(b.harf);
+    }
     // Fotoğrafların ağı motora önceden verilir.
     if let YaziTipi::Foto(_) = b.yazi {
         return Ag::default();
@@ -156,6 +159,29 @@ pub fn ag(b: Bicimli) -> Ag {
     t.yuz.outline_glyph(no, &mut c);
     ttf_parser::OutlineBuilder::close(&mut c);
     govde(&c.yol.build(), b.cizgi)
+}
+
+fn sekil(t: char) -> Ag {
+    use std::f32::consts::{FRAC_PI_2, TAU};
+    let yay = |r: f32, bas: f32, aci: f32, n: usize| {
+        (0..=n).map(move |i| (bas + aci * i as f32 / n as f32).sin_cos()).map(move |(s, c)| point(c * r, s * r))
+    };
+    let halkalar: Vec<Vec<Point>> = match t {
+        tur::DAIRE => vec![yay(1.0, 0.0, TAU, 72).skip(1).collect()],
+        tur::HALKA => vec![yay(1.0, 0.0, TAU, 96).skip(1).collect(), yay(0.94, 0.0, -TAU, 96).skip(1).collect()],
+        tur::UCGEN => vec![vec![point(0.0, -0.5), point(0.5, 0.5), point(-0.5, 0.5)]],
+        tur::DILIM => {
+            // Komşu dilimler arasında çizgi kalmasın diye biraz taşar.
+            let a = FRAC_PI_2 / tur::DILIMLER as f32 * 1.06;
+            vec![yay(1.0, 0.0, a, 2).chain(yay(0.92, a, -a, 2)).collect()]
+        }
+        _ => vec![vec![point(-0.5, -0.5), point(0.5, -0.5), point(0.5, 0.5), point(-0.5, 0.5)]],
+    };
+    let mut p = Path::builder();
+    for h in halkalar {
+        p.add_polygon(lyon_tessellation::path::Polygon { points: &h, closed: true });
+    }
+    govde(&p.build(), false)
 }
 
 fn levha(en: f32, boy: f32, kuyruk: char) -> Ag {

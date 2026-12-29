@@ -2,6 +2,7 @@
 
 use super::arac::*;
 use super::oyun::{Durus, ONCE};
+use super::ses::Ses;
 use super::{Bicim, matris};
 use crate::cizim::kare::{Bicimli, HarfCiz, YaziTipi};
 use crate::cizim::nesne;
@@ -31,6 +32,10 @@ pub struct Sus<'a> {
     pub gorseller: &'a [Gorsel],
     /// Kelime sırası ve o kelimeyle zemine gelecek film.
     pub zeminler: &'a [(usize, u16)],
+    /// Şarkının anlık sesi; boşsa sözsüz bölümler kendi kendine oynar.
+    pub ses: Option<&'a Ses>,
+    /// Okuma hızı göstergesi istendi.
+    pub hiz: bool,
 }
 
 /// Nesnenin üst üste gelen katlarından biri.
@@ -54,6 +59,8 @@ pub struct Nesne {
     pub(super) hareket: Hareket,
     /// Dışarının yönü: girişler buradan.
     dis: Vec2,
+    /// Sözlerin arkasında, büyük ve soluk durur.
+    pub(super) arka: bool,
     tohum: u64,
 }
 
@@ -78,7 +85,7 @@ impl Nesne {
         let olcek = (5.7 / boyut[0].max(0.1)).min(6.0 / boyut[1].max(0.1)).min(7.5);
         let kat = |yazi, harf, renk, z, derin| Kat { ag: Bicimli { harf, yazi, cizgi: false }, renk, z, derin };
         let katlar = match kaynak {
-            Kaynak::Foto(n) => vec![kat(YaziTipi::Foto(n), '1', Vec3::splat(0.85), 0.0, 0.34)],
+            Kaynak::Foto(n) => vec![kat(YaziTipi::Foto(n), '1', Vec3::ONE, 0.0, 0.34)],
             Kaynak::Siluet(n) => vec![
                 kat(YaziTipi::Nesne(n), nesne::TABAN, renk(palet.duvar) * 0.16, -0.16, 0.42),
                 kat(YaziTipi::Nesne(n), nesne::ON, renk(palet.vurgu[0]), 0.16, 0.30),
@@ -93,8 +100,21 @@ impl Nesne {
             son,
             hareket: g.hareket,
             dis: if b == Bicim::Yatay { Vec2::X * yer.x.signum() } else { Vec2::Y },
+            arka: false,
             tohum,
         }
+    }
+
+    /// Nesneyi sözlerin arkasına alır, sahneyi dolduracak kadar büyütür.
+    pub(super) fn arkaya(mut self, b: Bicim) -> Self {
+        let sinir = if b == Bicim::Yatay { Vec2::new(12.0, 9.0) } else { Vec2::new(9.0, 12.0) };
+        let kat = (sinir.x / self.boyut.x).min(sinir.y / self.boyut.y);
+        self.olcek *= kat;
+        self.boyut *= Vec3::new(kat, kat, 1.0);
+        self.yer = Vec3::Z * -2.0;
+        self.dis = if self.tohum & 1 == 0 { Vec2::X } else { -Vec2::X };
+        self.arka = true;
+        self
     }
 
     /// Asıl nesnenin `t` anındaki duruşu.
@@ -149,10 +169,14 @@ impl Nesne {
                 d.don = Quat::from_rotation_z(0.5 * (1.0 - v) + 0.05 * yan) * Quat::from_rotation_y(0.15 * (g * 1.4).sin());
             }
         }
+        if self.arka {
+            d.olcek *= 1.0 - gir((t - (self.son - 0.35)) / 0.35);
+            d.yer.z = d.yer.z.min(-1.6);
+        }
         Some(d)
     }
 
-    fn koy(&self, yer: Vec3, don: Quat, o: f32, (isik, bulanik, sol): (f32, f32, f32), cikti: &mut Vec<HarfCiz>) {
+    pub(super) fn koy(&self, yer: Vec3, don: Quat, o: f32, (isik, bulanik, sol): (f32, f32, f32), cikti: &mut Vec<HarfCiz>) {
         for k in &self.katlar {
             cikti.push(HarfCiz {
                 ag: k.ag,
@@ -160,6 +184,8 @@ impl Nesne {
                 renk: k.renk * sol,
                 isik,
                 bulanik,
+                sol: if self.arka { 0.50 } else { 0.0 },
+                duz: false,
             });
         }
     }

@@ -22,6 +22,24 @@ pub enum YaziTipi {
     /// Köşeleri yuvarlak levha; eni ve boyu onda bir birimle. `harf` konuşma balonunun
     /// kuyruğunu seçer: 's' solda, 'g' sağda.
     Levha(u8, u8),
+    /// Birim boyda düz şekil; `harf` türünü seçer.
+    Sekil,
+}
+
+/// `YaziTipi::Sekil` türleri.
+pub mod sekil {
+    /// Kenarı 1 olan küp.
+    pub const KUTU: char = 'k';
+    /// Yarıçapı 1 olan daire.
+    pub const DAIRE: char = 'd';
+    /// Yarıçapı 1 olan ince halka.
+    pub const HALKA: char = 'h';
+    /// Aşağı bakan üçgen, eni ve boyu 1.
+    pub const UCGEN: char = 'u';
+    /// Kadran yayının bir dilimi: yarıçap 1, sağdan başlar.
+    pub const DILIM: char = 'y';
+    /// Çeyrek dairedeki dilim sayısı.
+    pub const DILIMLER: usize = 60;
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -33,6 +51,19 @@ pub struct HarfCiz {
     pub isik: f32,
     /// Odak dışı bulanıklık, 0-1.
     pub bulanik: f32,
+    /// Duvarın rengine karışma, 0-1: arkada kalan büyük nesneler.
+    pub sol: f32,
+    /// Işık ve gölge almaz: ekrana yapışık gösterge.
+    pub duz: bool,
+}
+
+impl HarfCiz {
+    pub fn yeni(ag: Bicimli, yer: Mat4, renk: Vec3, isik: f32) -> Self {
+        Self { ag, yer, renk, isik, bulanik: 0.0, sol: 0.0, duz: false }
+    }
+    pub fn sekil(tur: char, yer: Mat4, renk: Vec3, isik: f32) -> Self {
+        Self::yeni(Bicimli { harf: tur, yazi: YaziTipi::Sekil, cizgi: false }, yer, renk, isik)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

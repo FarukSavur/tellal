@@ -21,7 +21,10 @@ English | [Türkçe](README.tr.md)
 - **Effects that follow the lyrics.** Words for fire throw sparks, words for bombs shake the screen, words for turning roll the camera (Turkish lyrics).
 - **Objects for important words.** A police car, a phone, a plane or falling money appears next to the words. Words for police, ambulance and fire engine light the scene with a red and blue siren.
 - **Speech bubbles, phones and signs.** Some lines are written in a bubble, on a phone screen or on a swinging sign.
-- **Recognizes the chorus.** The same chorus returns with the same scene, a little stronger each time.
+- **Recognizes the chorus.** The same chorus returns with the same kind of scene, a little stronger and with another image each time.
+- **Instrumental parts stay alive.** Intros, breaks and outros are split into scenes: a swirl of letters, boxes that ripple with the music, nested gates, a record. The scene tightens as the lyrics approach.
+- **Mosaic finale.** In the outro all the lyrics fly in and weave the title of the song.
+- **Speed gauge (optional).** A dial in the corner shows syllables per second, the syllable count and the record.
 - **Landscape or portrait, 4K or 1080p**, at 60 frames per second.
 - **Shuffle:** remakes the same song with other scenes and colors.
 
