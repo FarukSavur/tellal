@@ -44,6 +44,13 @@ pub struct Istek {
     /// Okuma hızı göstergesi videoya eklenir.
     #[serde(default)]
     pub hiz: bool,
+    /// Sözlere görsel eklenir. Kapalıysa yalnız `degisen` içindekiler gelir.
+    #[serde(default = "acik")]
+    pub gorsel: bool,
+}
+
+fn acik() -> bool {
+    true
 }
 
 /// Videoda hangi sözün ne zaman, hangi görselle geldiği; düzeltme ekranı bunu gösterir.
@@ -84,9 +91,12 @@ fn yap(i: &Istek) -> Result<Haber> {
         proje::sirala(&mut s.kelimeler, s.sure);
     }
     let degisen = if uyar { &i.degisen[..] } else { &[] };
-    let mut g = gorseller::hazirla(&i.sozler, kapsam, degisen, &i.anahtarlar, &gorseller::klasor(), i.tohum, &|o| {
-        bildir(&Haber::Ilerleme(Adim::Gorsel, o));
-    });
+    let kok = gorseller::klasor();
+    let mut g = if i.gorsel {
+        gorseller::hazirla(&i.sozler, kapsam, degisen, &i.anahtarlar, &kok, i.tohum, &|o| bildir(&Haber::Ilerleme(Adim::Gorsel, o)))
+    } else {
+        gorseller::gorselsiz(&i.sozler, kapsam, degisen, &kok)
+    };
     if !uyar {
         let u = "Sözler bu kez başka türlü eşlendi, düzeltmelerin uygulanamadı.";
         g.uyari = Some(g.uyari.take().map_or(u.into(), |e| format!("{u}\n{e}")));
@@ -262,6 +272,7 @@ mod testler {
             degisen: Vec::new(),
             anahtarlar: Default::default(),
             hiz: false,
+            gorsel: true,
         }
     }
 

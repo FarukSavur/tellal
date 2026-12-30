@@ -27,6 +27,7 @@ English | [Türkçe](README.tr.md)
 - **Recognizes the chorus.** The same chorus returns with the same kind of scene, a little stronger and with another image each time.
 - **Instrumental parts stay alive.** Intros, breaks and outros are split into scenes: a swirl of letters, boxes that ripple with the music, nested gates, a record. The scene tightens as the lyrics approach.
 - **Mosaic finale.** In the outro all the lyrics fly in and weave the title of the song.
+- **Videos without images.** Turn off "Add images" and the video has only the lyrics, scenes and effects; the lyrics are not sent anywhere.
 - **Speed gauge (optional).** A dial in the corner shows syllables per second, the syllable count and the record.
 - **Preview and shuffle.** A quick low-quality preview shows the result first; Shuffle tries other scenes and colors.
 - **Corrections.** Drag a word on the waveform to fix its timing; doubtful words are marked. Change, remove or search the image of any word.

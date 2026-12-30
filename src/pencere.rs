@@ -50,6 +50,8 @@ struct Duzeltme {
     kelimeler: Option<Vec<Zamanli>>,
     ilk: Option<usize>,
     degisen: Vec<Degisim>,
+    /// Düzeltilen videoda görsel ekleme açık mıydı?
+    gorsel: bool,
 }
 
 pub struct Pencere {
@@ -67,6 +69,7 @@ pub struct Pencere {
     tarz: adw::ComboRow,
     kalite: adw::ComboRow,
     hiz: adw::SwitchRow,
+    gorsel: adw::SwitchRow,
     dugmeler: [gtk::Button; 3],
     dalga_kutusu: gtk::Box,
     pub dalga: Rc<Dalga>,
@@ -322,6 +325,8 @@ impl Pencere {
             .build();
         kalite_liste.append(&tarz);
         kalite_liste.append(&kalite);
+        let gorsel = adw::SwitchRow::builder().title(m.gorsel_ekle).subtitle(m.gorsel_ekle_acik).active(ayar.gorsel).build();
+        kalite_liste.append(&gorsel);
         let hiz = adw::SwitchRow::builder().title(m.hiz).subtitle(m.hiz_acik).active(ayar.hiz).build();
         kalite_liste.append(&hiz);
         let yap = gtk::Button::builder().label(m.yap).css_classes(["suggested-action", "pill"]).build();
@@ -488,6 +493,7 @@ impl Pencere {
             tarz,
             kalite,
             hiz,
+            gorsel,
             dugmeler: [onizle, siraya, yap],
             dalga_kutusu,
             dalga,
@@ -697,6 +703,7 @@ impl Pencere {
             kelimeler: i.kelimeler.clone(),
             ilk: i.ilk,
             degisen: i.degisen.clone(),
+            gorsel: i.gorsel,
         }));
     }
 
@@ -860,10 +867,12 @@ impl Pencere {
         let d = self.duzeltme.borrow();
         let d = d.as_ref().filter(|d| d.sarki == sarki && d.sozler == sozler && d.bolum == bolum);
         let kalite = if self.kalite.selected() == 1 { Kalite::K1080 } else { Kalite::K4 };
+        let gorsel = self.gorsel.is_active();
         let i = Istek {
             kelimeler: d.and_then(|d| d.kelimeler.clone()),
             ilk: d.and_then(|d| d.ilk),
-            degisen: d.map(|d| d.degisen.clone()).unwrap_or_default(),
+            // Görseller sonradan kapatıldıysa görselli videodaki seçimler de gelmez.
+            degisen: d.filter(|d| gorsel || !d.gorsel).map(|d| d.degisen.clone()).unwrap_or_default(),
             sarki,
             sozler,
             bolum,
@@ -875,8 +884,9 @@ impl Pencere {
             klasor: kayit::klasor(),
             anahtarlar: Default::default(),
             hiz: self.hiz.is_active(),
+            gorsel,
         };
-        Ayar { bicim: i.bicim, ikisi: self.ikisi(), kalite, tarz: i.tarz, hiz: i.hiz }.yaz();
+        Ayar { bicim: i.bicim, ikisi: self.ikisi(), kalite, tarz: i.tarz, hiz: i.hiz, gorsel }.yaz();
         Some(i)
     }
 
@@ -1044,7 +1054,9 @@ impl Pencere {
         let z = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             // Anahtarlar ekranda ve saklanan istekte tutulmaz, işe başlarken okunur.
-            i.anahtarlar = Anahtarlar::oku().await;
+            if i.gorsel {
+                i.anahtarlar = Anahtarlar::oku().await;
+            }
             {
                 let Some(p) = z.upgrade().filter(|p| p.suren.get() == Some(no)) else { return };
                 p.is.replace(Some(Surmekte::baslat(&program, i, move |h| drop(ver.send_blocking(h)))));

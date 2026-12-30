@@ -16,11 +16,13 @@ pub struct Ayar {
     pub tarz: Tarz,
     /// Okuma hızı göstergesi.
     pub hiz: bool,
+    /// Sözlere fotoğraf, siluet ve arka plan videosu eklenir.
+    pub gorsel: bool,
 }
 
 impl Default for Ayar {
     fn default() -> Self {
-        Self { bicim: Bicim::Yatay, ikisi: false, kalite: Kalite::K4, tarz: Tarz::Karisik, hiz: false }
+        Self { bicim: Bicim::Yatay, ikisi: false, kalite: Kalite::K4, tarz: Tarz::Karisik, hiz: false, gorsel: true }
     }
 }
 
@@ -55,9 +57,12 @@ mod testler {
         let g = tempfile::tempdir().unwrap();
         let y = g.path().join("a/ayar.json");
         assert_eq!(Ayar::dosyadan(&y), Ayar::default());
-        let a = Ayar { bicim: Bicim::Dikey, ikisi: true, kalite: Kalite::K1080, tarz: Tarz::Duvar, hiz: true };
+        let a = Ayar { bicim: Bicim::Dikey, ikisi: true, kalite: Kalite::K1080, tarz: Tarz::Duvar, hiz: true, gorsel: false };
         a.dosyaya(&y).unwrap();
         assert_eq!(Ayar::dosyadan(&y), a);
+        // Önceki sürümün dosyasında görsel ayarı yoktur; görseller açık kalır.
+        std::fs::write(&y, r#"{"hiz":true}"#).unwrap();
+        assert_eq!(Ayar::dosyadan(&y), Ayar { hiz: true, ..Ayar::default() });
         std::fs::write(&y, "{bozuk").unwrap();
         assert_eq!(Ayar::dosyadan(&y), Ayar::default());
     }

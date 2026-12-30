@@ -51,6 +51,9 @@ metinler! {
     k1080: "1080p, 60 kare", "1080p, 60 fps";
     hiz: "Okuma hızı göstergesi", "Speed gauge";
     hiz_acik: "Saniyede kaç hece söylendiğini köşede gösterir", "Shows syllables sung per second in the corner";
+    gorsel_ekle: "Görsel ekle", "Add images";
+    gorsel_ekle_acik: "Fotoğraf, siluet ve arka plan videosu. Claude anahtarın varsa sözleri okuyup o seçer",
+        "Photos, silhouettes and background videos. With your Claude key, Claude reads the lyrics and picks them";
     yap: "Videoyu yap", "Make the video";
     vazgec: "Vazgeç", "Cancel";
     adim_model: "Dinleme modeli indiriliyor", "Downloading the listening model";

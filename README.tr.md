@@ -27,6 +27,7 @@
 - **Nakaratı tanır.** Aynı nakarat aynı gösteriyle, her seferinde biraz daha güçlü ve başka bir görselle gelir.
 - **Sözsüz bölümler de canlı.** Giriş, ara ve çıkış birkaç sahneye bölünür: harf girdabı, müzikle dalgalanan kutular, iç içe kapılar, plak. Söz yaklaşırken sahne gerilir.
 - **Mozaik kapanış.** Çıkışta şarkının bütün sözleri uçarak gelir ve şarkının adını örer.
+- **Görselsiz video.** "Görsel ekle" kapatılırsa videoda yalnız sözler, sahneler ve efektler olur; sözler hiçbir yere gönderilmez.
 - **Okuma hızı göstergesi (isteğe bağlı).** Köşedeki kadran saniyede söylenen heceyi, toplam heceyi ve rekoru gösterir.
 - **Önizleme ve karıştırma.** Hızlı, düşük kaliteli önizleme sonucu önceden gösterir; Karıştır başka sahne ve renkler dener.
 - **Düzeltme.** Kelimeyi ses dalgasında sürükleyip zamanını düzelt; yeri kesin olmayanlar işaretlidir. Her kelimenin görselini değiştir, kaldır ya da ara.

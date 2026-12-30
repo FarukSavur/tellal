@@ -335,11 +335,18 @@ pub fn hazirla(
         h.uyari = Some("Anahtarlık açılamadı; görseller anahtarlar olmadan seçildi.".into());
     }
     ilerleme(0.0);
+    let mut claude = false;
     let mut plan = match &a.claude {
-        Some(c) if !k.is_empty() => claude_sec(c, &k, kok).unwrap_or_else(|e| {
-            h.uyari = Some(e.to_string());
-            sozluk::sec(&k)
-        }),
+        Some(c) if !k.is_empty() => match claude_sec(c, &k, kok) {
+            Ok(p) => {
+                claude = true;
+                p
+            }
+            Err(e) => {
+                h.uyari = Some(e.to_string());
+                sozluk::sec(&k)
+            }
+        },
         _ => sozluk::sec(&k),
     };
     if let Some(r) = kapsam {
@@ -411,8 +418,8 @@ pub fn hazirla(
     let mut kaynaklar = Vec::new();
     for ((s, _), f) in farkli.iter().zip(bulunan) {
         let k: Vec<(Kaynak, [f32; 2])> = if f.is_empty() {
-            // Sözün kendisi sözlükteyse siluet bellidir; değilse aranan ada bakılır.
-            sozluk::kelime_silueti(&soz::sade(&k[s.kelime].metin))
+            // Sözlükten seçildiyse siluet bellidir. Claude'un seçimi ise kelimenin düz anlamına çevrilmez.
+            (!claude).then(|| sozluk::kelime_silueti(&soz::sade(&k[s.kelime].metin))).flatten()
                 .or_else(|| sozluk::siluet(&s.arama))
                 .or_else(|| sozluk::siluet(&s.yedek))
                 .and_then(nesne::no)
@@ -450,6 +457,21 @@ pub fn hazirla(
     h
 }
 
+/// Görsel istenmeyen video: ağa çıkılmaz, sözler Claude'a gitmez. Siren sözlerinin ışığı ve
+/// düzeltme ekranında elle eklenen görseller kalır.
+pub fn gorselsiz(sozler: &str, kapsam: Option<Range<usize>>, degisen: &[Degisim], kok: &Path) -> Hazir {
+    let mut plan = sozluk::sec(&soz::coz(sozler));
+    if let Some(r) = kapsam {
+        kapsa(&mut plan, r);
+    }
+    let isik = |s: &Secim| Gorsel { kelime: s.kelime, kaynak: None, hareket: s.hareket, siren: true, elle: false };
+    let mut h = Hazir { gorseller: plan.secimler.iter().filter(|s| s.siren).map(isik).collect(), ..Default::default() };
+    for d in degisen {
+        h.degistir(d, kok);
+    }
+    h
+}
+
 /// Planı kelime aralığına indirir; numaralar aralığın başından sayılır.
 fn kapsa(p: &mut Plan, r: Range<usize>) {
     // Bölüm başlarken süren zemin görüntüsü ilk kelimeyle gelir.
@@ -473,6 +495,34 @@ mod testler {
         assert_eq!(h.gorseller.iter().map(|g| (g.kelime, g.siren)).collect::<Vec<_>>(), [(0, true), (2, false)]);
         assert!(h.fotolar.is_empty() && h.uyari.is_none());
         assert!(matches!(h.gorseller[0].kaynak, Some((Kaynak::Siluet(_), _))));
+    }
+
+    #[test]
+    fn gorsel_istenmezse_yalniz_elle_secilen_gelir() {
+        let g = tempfile::tempdir().unwrap();
+        std::fs::write(foto_yolu(g.path(), 7), foto::ornek_png()).unwrap();
+        let hazir = |d: &[Degisim]| gorselsiz("kurt gördüm\npolis geldi\nyürüdüm gittim", Some(2..6), d, g.path());
+        let h = hazir(&[]);
+        assert_eq!(h.gorseller.iter().map(|g| (g.kelime, g.siren, g.kaynak)).collect::<Vec<_>>(), [(0, true, None)]);
+        assert!(h.fotolar.is_empty() && h.filmler.is_empty() && h.zeminler.is_empty());
+        let h = hazir(&[Degisim { kelime: 3, foto: Some(7) }]);
+        assert_eq!(h.gorunenler(&[3]), [Gorunen { kelime: 3, foto: Some(7) }]);
+    }
+
+    #[test]
+    fn claude_secimi_kelimenin_duz_anlamina_donmez() {
+        let g = tempfile::tempdir().unwrap();
+        let sozler = "kurt gördüm\nkurt";
+        // Claude'un yanıtı önbellekte; ağa çıkılmaz.
+        let metin: String = soz::coz(sozler).iter().map(|k| format!("{} {}\n", k.satir, k.metin)).collect();
+        let secim = |kelime, arama: &str| Secim { kelime, arama: arama.into(), yedek: String::new(), hareket: Hareket::Otur, siren: false };
+        let p = Plan { secimler: vec![secim(0, "empty chair"), secim(2, "police siren")], ..Default::default() };
+        yaz(&g.path().join(format!("plan-{PLAN_SURUMU}-{}.json", modeller::ozet(metin.as_bytes()))), &serde_json::to_vec(&p).unwrap());
+        let a = Anahtarlar { claude: Some("x".into()), ..Default::default() };
+        let h = hazirla(sozler, None, &[], &a, g.path(), 1, &|_| ());
+        let siren = nesne::no("siren").unwrap();
+        assert_eq!(h.gorseller.iter().map(|g| (g.kelime, g.kaynak.map(|k| k.0))).collect::<Vec<_>>(), [(2, Some(Kaynak::Siluet(siren)))]);
+        assert!(h.uyari.is_none());
     }
 
     #[test]
