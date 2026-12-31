@@ -10,9 +10,10 @@ use crate::is::{Cozum, Haber, Istek, Surmekte};
 use crate::kayit::{self, Kalite};
 use crate::gorseller::Degisim;
 use crate::proje::{Adim, Zamanli};
-use crate::sahne::{Baslik, Bicim, Tarz};
+use crate::sahne::perde::{Acilis, Kapanis};
+use crate::sahne::{Baslik, Bicim, Kilitler, SahneYeri, Tarz};
 use crate::uygulama::KIMLIK;
-use crate::{bolum, ses, soz};
+use crate::{bolum, marka, paket, ses, soz};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
@@ -40,6 +41,8 @@ struct Is {
     no: u64,
     istek: Istek,
     durum: Durum,
+    /// Bir sonraki karıştırmada korunacak sahneler.
+    kilitler: Kilitler,
 }
 
 /// Kullanıcının bir şarkı bölümünde yaptığı düzeltmeler; aynı bölüm yeniden yapılınca geri gelir.
@@ -70,6 +73,11 @@ pub struct Pencere {
     kalite: adw::ComboRow,
     hiz: adw::SwitchRow,
     gorsel: adw::SwitchRow,
+    acilis: adw::ComboRow,
+    kapanis: adw::ComboRow,
+    kafiye: adw::SwitchRow,
+    punch: adw::SwitchRow,
+    renk: adw::SwitchRow,
     dugmeler: [gtk::Button; 3],
     dalga_kutusu: gtk::Box,
     pub dalga: Rc<Dalga>,
@@ -89,6 +97,9 @@ pub struct Pencere {
     video: gtk::Video,
     video_cerceve: gtk::AspectFrame,
     satir_kesik: adw::Banner,
+    kilit: gtk::Button,
+    kilit_yazi: gtk::Label,
+    paylas: gtk::Button,
     notlar: gtk::Label,
     /// Yalnız önizlemede görünen, yalnız asıl videoda görünen düğmeler.
     onizleme_dugmesi: gtk::Button,
@@ -141,6 +152,9 @@ fn oran_dugmesi(ad: &str, oranlar: &[(i32, i32)]) -> gtk::ToggleButton {
     k.append(&gtk::Label::new(Some(ad)));
     gtk::ToggleButton::builder().child(&k).hexpand(true).build()
 }
+
+const ACILISLAR: [Acilis; 5] = [Acilis::Otomatik, Acilis::Vurus, Acilis::Sokak, Acilis::Fragman, Acilis::Kaset];
+const KAPANISLAR: [Kapanis; 4] = [Kapanis::Otomatik, Kapanis::Mozaik, Kapanis::GeriSar, Kapanis::SonDarbe];
 
 fn yeni_tohum() -> u64 {
     u64::from(glib::random_int()) + 1
@@ -329,6 +343,30 @@ impl Pencere {
         kalite_liste.append(&gorsel);
         let hiz = adw::SwitchRow::builder().title(m.hiz).subtitle(m.hiz_acik).active(ayar.hiz).build();
         kalite_liste.append(&hiz);
+        let secmeli = |ad: &str, secenekler: &[&str], secili: Option<usize>| {
+            adw::ComboRow::builder().title(ad).model(&gtk::StringList::new(secenekler)).selected(secili.unwrap_or(0) as u32).build()
+        };
+        let acilis = secmeli(
+            m.acilis,
+            &[m.otomatik, m.acilis_vurus, m.acilis_sokak, m.acilis_fragman, m.acilis_kaset],
+            ACILISLAR.iter().position(|a| *a == ayar.acilis),
+        );
+        let kapanis = secmeli(
+            m.kapanis,
+            &[m.otomatik, m.kapanis_mozaik, m.kapanis_geri, m.kapanis_darbe],
+            KAPANISLAR.iter().position(|a| *a == ayar.kapanis),
+        );
+        let anahtar = |ad: &str, acik: &str, deger| adw::SwitchRow::builder().title(ad).subtitle(acik).active(deger).build();
+        let kafiye = anahtar(m.kafiye, m.kafiye_acik, ayar.kafiye);
+        let punch = anahtar(m.punch, m.punch_acik, ayar.punch);
+        let renk = anahtar(m.renk, m.renk_acik, ayar.renk);
+        let vurgular = adw::ExpanderRow::builder().title(m.vurgular).build();
+        vurgular.add_row(&acilis);
+        vurgular.add_row(&kapanis);
+        vurgular.add_row(&kafiye);
+        vurgular.add_row(&punch);
+        vurgular.add_row(&renk);
+        kalite_liste.append(&vurgular);
         let yap = gtk::Button::builder().label(m.yap).css_classes(["suggested-action", "pill"]).build();
         let onizle = gtk::Button::builder().label(m.onizle).tooltip_text(m.onizle_ipucu).css_classes(["pill"]).hexpand(true).build();
         let siraya = gtk::Button::builder().label(m.siraya_ekle).css_classes(["pill"]).hexpand(true).build();
@@ -400,12 +438,13 @@ impl Pencere {
         let satir_kesik = adw::Banner::builder().title(m.satir_kesik).button_label(m.satira_uydur).build();
         let karistir = gtk::Button::builder().label(m.karistir).tooltip_text(m.karistir_ipucu).css_classes(["pill"]).build();
         let duzelt_dugme = gtk::Button::builder().label(m.duzelt).tooltip_text(m.duzelt_baslik).css_classes(["pill"]).build();
+        let paylas = gtk::Button::builder().label(m.paylas).tooltip_text(m.paylas_ipucu).css_classes(["pill"]).build();
         let klasoru_ac = gtk::Button::builder().label(m.klasoru_ac).css_classes(["pill"]).build();
         let yeni = gtk::Button::builder().label(m.geri).css_classes(["pill"]).build();
         let sonuc_yap = gtk::Button::builder().label(m.yap).css_classes(["pill", "suggested-action"]).build();
         let dugmeler = kutu(Horizontal, 12);
         dugmeler.set_halign(gtk::Align::Center);
-        for d in [&yeni, &duzelt_dugme, &karistir, &klasoru_ac, &sonuc_yap] {
+        for d in [&yeni, &duzelt_dugme, &karistir, &klasoru_ac, &paylas, &sonuc_yap] {
             dugmeler.append(d);
         }
         let bitti = kutu(Vertical, 14);
@@ -416,6 +455,14 @@ impl Pencere {
         bitti.append(&satir_kesik);
         bitti.append(&sonuc_baslik);
         bitti.append(&video_cerceve);
+        // Oynatılan sahnenin kilidi, videonun hemen altında.
+        let kilit = gtk::Button::builder().css_classes(["flat"]).tooltip_text(m.kilit_ipucu).build();
+        let kilit_yazi = gtk::Label::builder().css_classes(["dim-label"]).build();
+        let kilit_satiri = kutu(Horizontal, 10);
+        kilit_satiri.set_halign(gtk::Align::Center);
+        kilit_satiri.append(&kilit);
+        kilit_satiri.append(&kilit_yazi);
+        bitti.append(&kilit_satiri);
         bitti.append(&notlar);
         bitti.append(&dugmeler);
 
@@ -494,6 +541,11 @@ impl Pencere {
             kalite,
             hiz,
             gorsel,
+            acilis,
+            kapanis,
+            kafiye,
+            punch,
+            renk,
             dugmeler: [onizle, siraya, yap],
             dalga_kutusu,
             dalga,
@@ -512,6 +564,9 @@ impl Pencere {
             video,
             video_cerceve,
             satir_kesik,
+            kilit,
+            kilit_yazi,
+            paylas,
             notlar,
             onizleme_dugmesi: sonuc_yap,
             video_dugmesi: klasoru_ac,
@@ -573,9 +628,13 @@ impl Pencere {
         bagla(&karistir, |p| {
             if let Some(mut i) = p.gosterilen_istek() {
                 i.tohum = yeni_tohum();
+                i.paket = false;
+                p.kilitleri_tasi(&mut i);
                 p.ekle(vec![i], true);
             }
         });
+        bagla(&p.kilit, |p| p.kilidi_cevir());
+        bagla(&p.paylas, |p| p.paylasima_hazirla());
         bagla(&duzelt_dugme, |p| p.duzeltmeyi_ac());
         bagla(&p.onizleme_dugmesi, |p| {
             if let Some(i) = p.gosterilen_istek() {
@@ -612,6 +671,13 @@ impl Pencere {
                 p.dinle.set_icon_name(ad);
             }
             p.dalga.cal(k);
+            glib::ControlFlow::Continue
+        });
+
+        let z = Rc::downgrade(&p);
+        p.video.add_tick_callback(move |_, _| {
+            let Some(p) = z.upgrade() else { return glib::ControlFlow::Break };
+            p.kilidi_yaz();
             glib::ControlFlow::Continue
         });
 
@@ -885,8 +951,29 @@ impl Pencere {
             anahtarlar: Default::default(),
             hiz: self.hiz.is_active(),
             gorsel,
+            acilis: ACILISLAR[(self.acilis.selected() as usize).min(ACILISLAR.len() - 1)],
+            kapanis: KAPANISLAR[(self.kapanis.selected() as usize).min(KAPANISLAR.len() - 1)],
+            marka: marka::oku(),
+            kafiye: self.kafiye.is_active(),
+            punch: self.punch.is_active(),
+            renk: self.renk.is_active(),
+            kilitler: Kilitler::default(),
+            paket: false,
         };
-        Ayar { bicim: i.bicim, ikisi: self.ikisi(), kalite, tarz: i.tarz, hiz: i.hiz, gorsel }.yaz();
+        Ayar {
+            bicim: i.bicim,
+            ikisi: self.ikisi(),
+            kalite,
+            tarz: i.tarz,
+            hiz: i.hiz,
+            gorsel,
+            acilis: i.acilis,
+            kapanis: i.kapanis,
+            kafiye: i.kafiye,
+            punch: i.punch,
+            renk: i.renk,
+        }
+        .yaz();
         Some(i)
     }
 
@@ -899,6 +986,7 @@ impl Pencere {
     fn asil(&self, mut i: Istek) -> Vec<Istek> {
         i.kalite = if self.kalite.selected() == 1 { Kalite::K1080 } else { Kalite::K4 };
         i.klasor = kayit::klasor();
+        i.paket = false;
         if !self.ikisi() {
             return vec![i];
         }
@@ -951,6 +1039,95 @@ impl Pencere {
         self.ekle(l, true);
     }
 
+    /// Sonuç sayfasında o an oynayan sözlü sahne.
+    fn oynayan_sahne(&self) -> Option<SahneYeri> {
+        let t = self.video.media_stream()?.timestamp() as f32 / 1e6;
+        self.gosterilen(|i| match &i.durum {
+            Durum::Bitti(s) => s.cozum.sahneler.iter().find(|s| (s.bas..s.son).contains(&t)).copied(),
+            _ => None,
+        })
+    }
+
+    fn kilidi_yaz(&self) {
+        let m = metin();
+        let sahne = self.oynayan_sahne();
+        let kilitli = sahne.is_some_and(|s| self.gosterilen(|i| Some(i.kilitler.kilitli(s.ilk, s.bit))) == Some(true));
+        let ad = if kilitli { m.kilidi_ac } else { m.kilitle };
+        if self.kilit.label().as_deref() != Some(ad) {
+            self.kilit.set_label(ad);
+        }
+        self.kilit.set_sensitive(sahne.is_some());
+        let n = self.gosterilen(|i| Some(i.kilitler.simdi.len())).unwrap_or(0);
+        let yazi = if n > 0 { (m.kilitli)(n) } else { String::new() };
+        if self.kilit_yazi.label() != yazi {
+            self.kilit_yazi.set_label(&yazi);
+        }
+        self.kilit_yazi.set_visible(n > 0);
+    }
+
+    fn kilidi_cevir(&self) {
+        let (Some(s), Some(no)) = (self.oynayan_sahne(), self.gosterilen.get()) else { return };
+        if let Some(i) = self.sira.borrow_mut().iter_mut().find(|i| i.no == no) {
+            i.kilitler.cevir(s.ilk, s.bit, i.istek.tohum, &i.istek.kilitler.simdi);
+        }
+        self.kilidi_yaz();
+    }
+
+    /// Kilitli sahneleri ve içlerindeki fotoğrafları yeni isteğe geçirir.
+    fn kilitleri_tasi(&self, i: &mut Istek) {
+        let (Some(k), Some(s)) = (self.gosterilen(|i| Some(i.kilitler.clone())), self.gosterilen_sonuc()) else { return };
+        for g in s.cozum.gorseller.iter().filter(|g| g.foto.is_some()) {
+            if k.simdi.iter().any(|k| (k.ilk..=k.son).contains(&g.kelime)) && !i.degisen.iter().any(|d| d.kelime == g.kelime) {
+                i.degisen.push(Degisim { kelime: g.kelime, foto: g.foto });
+            }
+        }
+        i.kilitler = k;
+    }
+
+    /// Dikey ve kısa videoyu hemen paketler; değilse önce dikeyini yaptırır.
+    fn paylasima_hazirla(self: &Rc<Self>) {
+        let m = metin();
+        let (Some(mut i), Some(s)) = (self.gosterilen_istek(), self.gosterilen_sonuc()) else { return };
+        if i.paket {
+            self.klasoru_ac(Some(s.video));
+            return;
+        }
+        if i.kalite != Kalite::Onizleme && i.bicim == Bicim::Dikey && s.cozum.sure <= paket::EN_UZUN {
+            self.paylas.set_sensitive(false);
+            self.bildiri.add_toast(adw::Toast::new(m.paylas_suruyor));
+            let z = Rc::downgrade(self);
+            glib::spawn_future_local(async move {
+                let sonuc = gio::spawn_blocking(move || paket::yap(&s.video, s.cozum.kapak, &i.baslik, &i.marka, false)).await;
+                let Some(p) = z.upgrade() else { return };
+                p.paylas.set_sensitive(true);
+                match sonuc {
+                    Ok(Ok(v)) => {
+                        p.bildiri.add_toast(adw::Toast::new(m.paylas_hazir));
+                        p.klasoru_ac(Some(v));
+                    }
+                    Ok(Err(h)) => p.bildiri.add_toast(adw::Toast::new(&glib::markup_escape_text(&h.to_string()))),
+                    Err(_) => p.bildiri.add_toast(adw::Toast::new(m.olmadi)),
+                }
+            });
+            return;
+        }
+        if s.cozum.sure > paket::EN_UZUN {
+            // Uzun şarkının en güçlü otuz saniyesi alınır.
+            let ayni = self.sarki.borrow().as_ref() == Some(&i.sarki);
+            let Some(o) = self.dalga.ozet().filter(|_| ayni) else {
+                self.bildiri.add_toast(adw::Toast::new(m.paylas_bolum));
+                return;
+            };
+            i.bolum = Some(o.oner(30.0));
+            (i.kelimeler, i.ilk) = (None, None);
+            i.degisen.clear();
+            i.kilitler = Kilitler::default();
+        }
+        // Instagram 1080 satırdan büyüğünü küçültür.
+        (i.bicim, i.kalite, i.klasor, i.paket) = (Bicim::Dikey, Kalite::K1080, kayit::klasor(), true);
+        self.ekle(vec![i], true);
+    }
+
     /// Satırı ortasından kesen bölümü satır sınırlarına taşıyıp videoyu yeniden yapar.
     fn satira_uydur(self: &Rc<Self>) {
         let (Some(mut i), Some(oneri)) = (self.gosterilen_istek(), self.gosterilen_sonuc().and_then(|s| s.cozum.oneri))
@@ -967,6 +1144,7 @@ impl Pencere {
         // Kelimelerin sırası değişti, düzeltmeler artık uymaz.
         (i.kelimeler, i.ilk) = (None, None);
         i.degisen.clear();
+        i.kilitler = Kilitler::default();
         self.ekle(vec![i], true);
     }
 
@@ -986,7 +1164,7 @@ impl Pencere {
                 } else {
                     s.len()
                 };
-                s.insert(yer, Is { no, istek: i, durum: Durum::Bekliyor });
+                s.insert(yer, Is { no, kilitler: i.kilitler.clone(), istek: i, durum: Durum::Bekliyor });
             }
         }
         if izle {
@@ -1140,6 +1318,7 @@ impl Pencere {
         let yazi = match (oldu, i.kalite) {
             (false, _) => m.olmadi,
             (_, Kalite::Onizleme) => m.onizleme_hazir,
+            _ if i.paket => m.paylas_hazir,
             _ => m.hazir,
         };
         let izleniyor = self.yigin.visible_child_name().as_deref() == Some("calisma");
@@ -1198,7 +1377,8 @@ impl Pencere {
         };
         self.gosterilen.set(no);
         let deneme = istek.kalite == Kalite::Onizleme;
-        self.sonuc_baslik.set_label(if deneme { m.onizleme_hazir } else { m.hazir });
+        self.sonuc_baslik.set_label(if deneme { m.onizleme_hazir } else if istek.paket { m.paylas_hazir } else { m.hazir });
+        self.paylas.set_visible(!istek.paket);
         self.onizleme_dugmesi.set_visible(deneme);
         self.video_dugmesi.set_visible(!deneme);
         self.video.set_loop(deneme);

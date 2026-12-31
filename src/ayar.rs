@@ -1,6 +1,7 @@
 //! Son seçilen biçim, kalite ve gösterge.
 
 use crate::kayit::Kalite;
+use crate::sahne::perde::{Acilis, Kapanis};
 use crate::sahne::{Bicim, Tarz};
 use gtk::glib;
 use serde::{Deserialize, Serialize};
@@ -18,11 +19,29 @@ pub struct Ayar {
     pub hiz: bool,
     /// Sözlere fotoğraf, siluet ve arka plan videosu eklenir.
     pub gorsel: bool,
+    pub acilis: Acilis,
+    pub kapanis: Kapanis,
+    pub kafiye: bool,
+    pub punch: bool,
+    /// Renkler şarkının kapağından gelir.
+    pub renk: bool,
 }
 
 impl Default for Ayar {
     fn default() -> Self {
-        Self { bicim: Bicim::Yatay, ikisi: false, kalite: Kalite::K4, tarz: Tarz::Karisik, hiz: false, gorsel: true }
+        Self {
+            bicim: Bicim::Yatay,
+            ikisi: false,
+            kalite: Kalite::K4,
+            tarz: Tarz::Karisik,
+            hiz: false,
+            gorsel: true,
+            acilis: Acilis::Otomatik,
+            kapanis: Kapanis::Otomatik,
+            kafiye: true,
+            punch: true,
+            renk: true,
+        }
     }
 }
 
@@ -57,7 +76,7 @@ mod testler {
         let g = tempfile::tempdir().unwrap();
         let y = g.path().join("a/ayar.json");
         assert_eq!(Ayar::dosyadan(&y), Ayar::default());
-        let a = Ayar { bicim: Bicim::Dikey, ikisi: true, kalite: Kalite::K1080, tarz: Tarz::Duvar, hiz: true, gorsel: false };
+        let a = Ayar { bicim: Bicim::Dikey, ikisi: true, kalite: Kalite::K1080, tarz: Tarz::Duvar, hiz: true, gorsel: false, acilis: Acilis::Kaset, kafiye: false, ..Ayar::default() };
         a.dosyaya(&y).unwrap();
         assert_eq!(Ayar::dosyadan(&y), a);
         // Önceki sürümün dosyasında görsel ayarı yoktur; görseller açık kalır.

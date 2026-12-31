@@ -167,9 +167,11 @@ pub fn kaydet(i: &Istek, ilerleme: &mut dyn FnMut(f32) -> bool) -> Result<PathBu
     let adet = ((son - bas) * fps as f32).round().max(1.0) as usize;
     let sure = adet as f32 / fps as f32;
     let solma = i.kayma.map(|_| {
-        let d = (sure / 6.0).min(1.2);
-        ["-af".to_string(), format!("afade=t=in:d=0.12,afade=t=out:st={}:d={d}", sure - d)]
+        let d = (sure / 6.0).min(1.6);
+        format!("afade=t=in:d=0.12,afade=t=out:st={}:d={d},", sure - d)
     });
+    // Son kart şarkıdan uzun sürebilir; kalan yer sessizdir.
+    let solma = ["-af".to_string(), format!("{}apad=whole_dur={sure}", solma.unwrap_or_default())];
     let mut f = surec::komut("ffmpeg")
         .args(["-v", "error", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "nv12"])
         .args(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"])
@@ -177,7 +179,7 @@ pub fn kaydet(i: &Istek, ilerleme: &mut dyn FnMut(f32) -> bool) -> Result<PathBu
         .args(["-ss", &(bas + i.kayma.unwrap_or(0.0)).to_string(), "-t", &sure.to_string(), "-i"])
         .arg(i.sarki)
         .args(["-map", "0:v:0", "-map", "1:a:0"])
-        .args(solma.iter().flatten())
+        .args(&solma)
         .args(kodlayici(en, boy))
         .args(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"])
         .args(["-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "-f", "mp4"])

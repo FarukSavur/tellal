@@ -29,6 +29,17 @@ fn dugme(w: &gtk::Widget, uyar: &dyn Fn(&gtk::Button) -> bool) -> Option<gtk::Bu
     None
 }
 
+fn genislet(w: &gtk::Widget) {
+    if let Some(e) = w.downcast_ref::<adw::ExpanderRow>() {
+        e.set_expanded(true);
+    }
+    let mut c = w.first_child();
+    while let Some(x) = c {
+        genislet(&x);
+        c = x.next_sibling();
+    }
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     if a.first().is_some_and(|a| a == "--is") {
@@ -57,6 +68,16 @@ fn main() {
             p.en_iyiyi_sec(15.0);
             bekle(1800).await;
             cek(&p.kok, ad("e2"));
+            // AYAR=1: açılan satırlar ve ayarlar penceresi.
+            if std::env::var("AYAR").is_ok() {
+                genislet(p.kok.upcast_ref());
+                bekle(700).await;
+                cek(&p.kok, ad("a1"));
+                tellal::ayarlar::ac(&p.kok);
+                bekle(900).await;
+                cek(&p.kok, ad("a2"));
+                return app.quit();
+            }
             // SADECE=1: yalnız ilk sayfa (README görüntüsü).
             if std::env::var("SADECE").is_ok() {
                 return app.quit();
@@ -80,6 +101,28 @@ fn main() {
             println!("önizleme {:.0} sn", t.elapsed().as_secs_f32() + 2.5);
             bekle(3500).await;
             cek(&p.kok, ad("e4"));
+            // KILIT=1: oynayan sahne kilitlenir, karıştırılır, sonra paylaşım paketi istenir.
+            if std::env::var("KILIT").is_ok() {
+                let m = tellal::dil::metin();
+                let bas = |ad: &str| dugme(p.kok.upcast_ref(), &|b| b.label().as_deref() == Some(ad)).map(|b| b.emit_clicked()).is_some();
+                let bitsin = async || {
+                    bekle(1000).await;
+                    while p.calisiyor() {
+                        bekle(200).await;
+                    }
+                    bekle(2500).await;
+                };
+                println!("kilit {}", bas(m.kilitle));
+                bekle(300).await;
+                cek(&p.kok, ad("k1"));
+                println!("karıştır {}", bas(m.karistir));
+                bitsin().await;
+                cek(&p.kok, ad("k2"));
+                println!("paylaş {}", bas(m.paylas));
+                bitsin().await;
+                cek(&p.kok, ad("k3"));
+                return app.quit();
+            }
             p.sira_dugme.popup();
             bekle(900).await;
             cek(&p.sira_dugme.popover().unwrap(), ad("e5"));

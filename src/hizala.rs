@@ -15,6 +15,11 @@ const HARF_PAYI: f32 = 1.5;
 /// Sözlerde olmayan sese verilen puan indirimi.
 const SERBEST: f32 = -1.5;
 
+/// Sözlerin sırasını bozup başka satıra geçmenin bedeli: gerekmedikçe yazılan sıra korunur.
+const ATLAMA: f32 = 20.0;
+/// İzde satırdan satıra geçiş.
+const SICRA: u8 = u8::MAX;
+
 pub type Olasilik = [f32; HARF];
 
 fn harf_no(h: char) -> Option<usize> {
@@ -81,16 +86,30 @@ pub type Yer = (usize, usize, f32);
 /// Kelimeleri karelere oturtur. `beklenen` verilen kelime o ana (sn) çekilir.
 /// Harfi olmayan kelime `None` döner.
 pub fn yerlestir(olasilik: &[Olasilik], kelimeler: &[String], beklenen: &[Option<f32>]) -> Vec<Option<Yer>> {
-    oturt(olasilik, kelimeler, beklenen, false)
+    tekle(oturt(olasilik, kelimeler, beklenen, None), kelimeler.len())
 }
 
-/// Sözlerin yalnız bu seste geçen kesintisiz parçasını oturtur; öncesi ve sonrası `None` kalır.
-pub fn parcayi_yerlestir(olasilik: &[Olasilik], kelimeler: &[String]) -> Vec<Option<Yer>> {
-    oturt(olasilik, kelimeler, &[], true)
+/// Seste ne söyleniyorsa sözlerin o satırlarını sırayla bulur: satır atlanabilir, yinelenebilir.
+/// `satirlar[i]`, i. kelimenin satırıdır. Dönen dizi zamana göredir, aynı kelime birden çok geçebilir.
+pub fn satirlari_bul(olasilik: &[Olasilik], kelimeler: &[String], satirlar: &[usize]) -> Vec<(usize, Yer)> {
+    oturt(olasilik, kelimeler, &[], Some(satirlar))
 }
 
-/// `serbest` ise yol herhangi bir kelimeden başlayıp herhangi birinde bitebilir.
-fn oturt(olasilik: &[Olasilik], kelimeler: &[String], beklenen: &[Option<f32>], serbest: bool) -> Vec<Option<Yer>> {
+fn tekle(l: Vec<(usize, Yer)>, adet: usize) -> Vec<Option<Yer>> {
+    let mut sonuc = vec![None; adet];
+    l.into_iter().for_each(|(i, y)| sonuc[i] = Some(y));
+    sonuc
+}
+
+/// `satirlar` verilirse yol herhangi bir kelimeden başlayıp herhangi birinde bitebilir,
+/// satır sonundan başka bir satırın başına geçebilir.
+fn oturt(
+    olasilik: &[Olasilik],
+    kelimeler: &[String],
+    beklenen: &[Option<f32>],
+    satirlar: Option<&[usize]>,
+) -> Vec<(usize, Yer)> {
+    let serbest = satirlar.is_some();
     let mut durum = Vec::new();
     let mut sahibi = Vec::new();
     for (i, k) in kelimeler.iter().enumerate() {
@@ -105,9 +124,8 @@ fn oturt(olasilik: &[Olasilik], kelimeler: &[String], beklenen: &[Option<f32>], 
             sahibi.extend([i, i]);
         }
     }
-    let mut sonuc = vec![None; kelimeler.len()];
     if durum.is_empty() || olasilik.is_empty() {
-        return sonuc;
+        return Vec::new();
     }
     durum.push(Durum::Ara);
     sahibi.push(usize::MAX);
@@ -134,6 +152,18 @@ fn oturt(olasilik: &[Olasilik], kelimeler: &[String], beklenen: &[Option<f32>], 
                 && durum[j] != durum[j - 3]
         })
         .collect();
+
+    // Satır başındaki aralar ve sondaki ara: satırdan satıra buradan geçilir.
+    let duraklar: Vec<usize> = satirlar.map_or_else(Vec::new, |l| {
+        let mut onceki = None;
+        (0..n)
+            .filter(|&j| {
+                let satir = l.get(sahibi[j]).copied();
+                durum[j] == Durum::Ara && (satir.is_none() || std::mem::replace(&mut onceki, satir) != satir)
+            })
+            .collect()
+    });
+    let mut gelis = vec![0u32; if duraklar.is_empty() { 0 } else { olasilik.len() }];
 
     let puan = |t: usize, j: usize, ara: f32| -> f32 {
         let o = &olasilik[t];
@@ -182,6 +212,18 @@ fn oturt(olasilik: &[Olasilik], kelimeler: &[String], beklenen: &[Option<f32>], 
             let pay = if serbest && k > 0 && harf_mi(durum[j]) { HARF_PAYI } else { 0.0 };
             yeni[j] = if en <= YOK { YOK } else { en + pay + puan(t, j, ara) };
         }
+        // Biten satırın son harfi ya da ardındaki ara; en iyisinden öteki satırlara geçilir.
+        let cikis = duraklar.iter().flat_map(|&d| [d, d.saturating_sub(1)]).max_by(|&a, &b| s[a].total_cmp(&s[b]));
+        if let Some(c) = cikis.filter(|&c| s[c] > YOK) {
+            gelis[t] = c as u32;
+            for &d in &duraklar[..duraklar.len() - 1] {
+                let p = s[c] - ATLAMA + ara;
+                if p > yeni[d] {
+                    yeni[d] = p;
+                    iz[t * n + d] = SICRA;
+                }
+            }
+        }
         std::mem::swap(&mut s, &mut yeni);
     }
     let mut j = if s[n - 1] >= s[n - 2] { n - 1 } else { n - 2 };
@@ -191,25 +233,29 @@ fn oturt(olasilik: &[Olasilik], kelimeler: &[String], beklenen: &[Option<f32>], 
         j = (0..n).filter(|&j| bitis(j)).max_by(|&a, &b| s[a].total_cmp(&s[b])).unwrap_or(j);
     }
     if s[j] <= YOK {
-        return sonuc; // Ses, sözler için fazla kısa.
+        return Vec::new(); // Ses, sözler için fazla kısa.
     }
-    let mut toplam = vec![(0.0f32, 0usize); kelimeler.len()];
+    // Sondan başa: kelime, yeri, harf puanlarının toplamı ve sayısı.
+    let mut l: Vec<(usize, Yer, usize)> = Vec::new();
+    let mut yeni_satir = true;
     for t in (0..kare).rev() {
         if let Durum::Harf(h) = durum[j] {
             let i = sahibi[j];
-            let yer: &mut Yer = sonuc[i].get_or_insert((t, t + 1, 0.0));
-            yer.0 = t;
-            toplam[i].0 += olasilik[t][h];
-            toplam[i].1 += 1;
+            if yeni_satir || l.last().is_none_or(|k| k.0 != i) {
+                l.push((i, (t, t + 1, 0.0), 0));
+                yeni_satir = false;
+            }
+            let k = l.last_mut().unwrap();
+            k.1.0 = t;
+            k.1.2 += olasilik[t][h];
+            k.2 += 1;
         }
-        j -= iz[t * n + j] as usize;
-    }
-    for (y, (p, a)) in sonuc.iter_mut().zip(toplam) {
-        if let Some(y) = y {
-            y.2 = (p / a as f32).exp();
+        match iz[t * n + j] {
+            SICRA => (j, yeni_satir) = (gelis[t] as usize, true),
+            k => j -= k as usize,
         }
     }
-    sonuc
+    l.into_iter().rev().map(|(i, (b, s, p), a)| (i, (b, s, (p / a as f32).exp()))).collect()
 }
 
 #[cfg(test)]
@@ -249,19 +295,6 @@ pub(crate) mod testler {
         let h = [dizi(10, "her"), dizi(30, "bakneyo"), dizi(60, "yok")].concat();
         let y = yerlestir(&yapay(90, &h), &sozler(&["her", "yok"]), &[]);
         assert_eq!((y[0].unwrap().0, y[1].unwrap().0), (10, 60));
-    }
-
-    #[test]
-    fn yalniz_duyulan_parca_yerlesir() {
-        // Seste ortadaki iki kelime var; önündeki ve ardındaki sözler hiç söylenmiyor.
-        let h = [dizi(10, "kurşun"), dizi(50, "eti")].concat();
-        let k = sozler(&["yarın", "her", "kurşun", "eti", "sokak", "bizim"]);
-        let y = parcayi_yerlestir(&yapay(90, &h), &k);
-        let bas: Vec<_> = y.iter().map(|y| y.map(|y| y.0)).collect();
-        assert_eq!(bas, [None, None, Some(10), Some(50), None, None]);
-        // Sözlerin hepsi duyuluyorsa hiçbiri atlanmaz, hiçbiri duyulmuyorsa hepsi atlanır.
-        assert!(parcayi_yerlestir(&yapay(90, &h), &sozler(&["kurşun", "eti"])).iter().all(Option::is_some));
-        assert_eq!(parcayi_yerlestir(&yapay(90, &[]), &sozler(&["her", "yok"])), [None, None]);
     }
 
     #[test]

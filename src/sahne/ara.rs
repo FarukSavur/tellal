@@ -107,6 +107,19 @@ fn on_yuz(ag: Bicimli) -> Vec<[Vec2; 3]> {
         .collect()
 }
 
+/// Harfin `adet` dikey dilimindeki dolu yerler, birim boyda alttan üste.
+pub(super) fn dilimle(harf: char, adet: usize) -> Vec<Vec<(f32, f32)>> {
+    // Yan çevrilen harfin yatay kesiti, dikey dilimidir.
+    let yuz: Vec<[Vec2; 3]> = on_yuz(Bicimli { harf, yazi: YaziTipi::Bebas, cizgi: false })
+        .into_iter()
+        .map(|u| u.map(|p| Vec2::new(p.y, p.x)))
+        .collect();
+    let (a, b) = yuz.iter().flatten().fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p.y), b.max(p.y)));
+    (0..adet)
+        .map(|i| kesit(&yuz, a + (b - a) * (i as f32 + 0.5) / adet as f32).into_iter().map(|(p, q)| (p + 0.5, q + 0.5)).collect())
+        .collect()
+}
+
 /// Sözlerin harfleri: harf, birim boydaki eni ve boyu, kelime sırası.
 fn akis(sozler: &[String]) -> Vec<(char, f32, f32, usize)> {
     sozler
@@ -161,7 +174,7 @@ impl Ara {
                     kat *= 1.07;
                 };
                 let n = yerler.len().max(1) as f32;
-                let topla = (sure * 0.42).min(5.2);
+                let topla = (sure * 0.42).min(3.0);
                 for (i, (k, yer, boy)) in yerler.into_iter().enumerate() {
                     let (harf, _, _, kelime) = h[k];
                     a.zerreler.push(Zerre {
@@ -330,8 +343,10 @@ impl Ara {
         let tamam = self.zerreler.last().map_or(0.0, |z| z.varis);
         // Ad örülünce üstünden ışık geçer, sonunda harfler uzaklara dağılır.
         let isik_x = -9.0 + (g - tamam).max(0.0) * 9.0 % 26.0;
-        let git = gir((t - (son - 1.7)) / 1.7);
-        let dolu = yumusak((g - tamam * 0.45) / (tamam * 0.55).max(0.5)) * (1.0 - ic(git * 6.0));
+        let git = gir((t - (son - 0.7)) / 0.7);
+        // Ad okunduktan sonra kamera harflerin arasına dalar, son vuruşta hepsi patlar.
+        let dal = yumusak((g - tamam - 0.6) / (son - bas - tamam - 0.6).max(0.6));
+        let dolu = yumusak((g - tamam * 0.45) / (tamam * 0.55).max(0.5)) * (1.0 - ic(dal * 5.0));
         if dolu > 0.0 {
             for &(ag, yer, boy) in &self.levha {
                 let m = matris(yer - Vec3::Z * 1.2 * (1.0 - dolu), Quat::IDENTITY, Vec3::new(boy, boy, 0.2));
@@ -349,8 +364,14 @@ impl Ara {
             let mut yer = uzak.lerp(z.hedef, u);
             // Yolda öne doğru kavis çizer.
             yer.z += (u * (1.0 - u)) * 14.0;
+            let derin = 0.5 + 0.5 * kac.z;
+            yer *= Vec3::new(1.0 + 1.5 * dal, 1.0 + 1.5 * dal, 1.0);
+            yer.z += dal * (22.0 * derin - 5.0);
+            if yer.z > 13.5 {
+                continue;
+            }
             yer += kac * Vec3::new(16.0, 11.0, 9.0) * git;
-            let don = Quat::from_axis_angle(kac, (1.0 - u) * 3.5 + git * 4.0);
+            let don = Quat::from_axis_angle(kac, (1.0 - u) * 3.5 + dal * 1.6 + git * 4.0);
             let parla = if u >= 1.0 { (-((yer.x - isik_x + yer.y * 0.3) / 0.9).powi(2)).exp() * 0.9 + vurus * 0.18 } else { guc * 0.3 };
             let konma = (-(g - z.varis).max(0.0) * 6.0).exp() * f32::from(u8::from(u >= 1.0)) * 0.7;
             let boy = z.boy * (0.55 + 0.45 * u).max(0.0) * ic(g * 1.6 - i as f32 / self.zerreler.len() as f32 * 0.6);

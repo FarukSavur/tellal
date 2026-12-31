@@ -1,8 +1,9 @@
-//! Ayarlar penceresi: hizmet anahtarları.
+//! Ayarlar penceresi: marka ve hizmet anahtarları.
 
 use crate::dil::metin;
 use crate::anahtar::{self, Hizmet};
-use crate::{pixabay::Pixabay, yonetmen};
+use crate::sahne::Marka;
+use crate::{marka, pixabay::Pixabay, yonetmen};
 use adw::prelude::*;
 use gtk::{gio, glib};
 
@@ -85,6 +86,24 @@ fn bolum(h: Hizmet, baslik: &str, aciklama: &str, kutu_adi: &str) -> adw::Prefer
     grup
 }
 
+/// Her videoya konan hesap bilgisi; yazıldıkça saklanır.
+fn marka_bolumu() -> adw::PreferencesGroup {
+    let m = metin();
+    let simdi = marka::oku();
+    let kutu = |ad: &str, deger: &str| adw::EntryRow::builder().title(ad).text(deger).build();
+    let l = [kutu(m.marka_hesap, &simdi.hesap), kutu(m.marka_kisa, &simdi.kisa), kutu(m.marka_etiket, &simdi.etiketler)];
+    let grup = adw::PreferencesGroup::builder().title(m.marka).description(m.marka_acik).build();
+    for k in &l {
+        grup.add(k);
+        let hepsi = l.each_ref().map(|k| k.downgrade());
+        k.connect_changed(move |_| {
+            let [Some(hesap), Some(kisa), Some(etiketler)] = hepsi.each_ref().map(|k| k.upgrade().map(|k| k.text().trim().to_string())) else { return };
+            marka::yaz(&Marka { hesap, kisa, etiketler });
+        });
+    }
+    grup
+}
+
 pub fn ac(ust: &impl IsA<gtk::Widget>) {
     let m = metin();
     let kutu = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(24).build();
@@ -92,6 +111,7 @@ pub fn ac(ust: &impl IsA<gtk::Widget>) {
     kutu.set_margin_bottom(24);
     kutu.set_margin_start(18);
     kutu.set_margin_end(18);
+    kutu.append(&marka_bolumu());
     kutu.append(&bolum(Hizmet::Pixabay, "Pixabay", m.pixabay_acik, m.pixabay_anahtar));
     kutu.append(&bolum(Hizmet::Claude, "Claude", m.claude_acik, m.claude_anahtar));
     let sayfa = gtk::ScrolledWindow::builder()

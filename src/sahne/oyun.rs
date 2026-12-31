@@ -2,6 +2,7 @@
 
 use super::ara::Ara;
 use super::gezi::Gezi;
+use super::perde::Perde;
 use super::fizik::{Cikis, Cisim, Iz};
 use super::gorsel::Nesne;
 use super::ses::Ses;
@@ -67,6 +68,8 @@ pub struct Tas {
     pub yanki: usize,
     /// Harf değil, sözün yazıldığı levhanın parçası.
     pub levha: bool,
+    /// Kafiyeli harfin ek ışığı.
+    pub parilti: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,6 +127,8 @@ pub enum Tur {
     Gezi(Gezi),
     /// Sözsüz bölüm: şekiller şarkının sesiyle oynar.
     Ara(Ara),
+    /// Açılış ya da son kart.
+    Perde(Perde),
 }
 
 #[derive(Debug, Clone)]
@@ -335,6 +340,7 @@ impl Sahne {
                 d.olcek *= o;
                 Some(d)
             }
+            Tur::Perde(_) => None,
             Tur::Gezi(g) => g.tasi(tas.kelime, self.girmis(tas, s, t)?, t),
             Tur::Ara(a) => {
                 let mut d = self.girmis(tas, s, t)?;
@@ -456,10 +462,13 @@ impl Sahne {
         if let Tur::Ara(a) = &self.tur {
             a.ciz((self.bas, self.son), t, vurus, ses, bicim, self.tohum, cikti);
         }
+        if let Tur::Perde(p) = &self.tur {
+            p.ciz(t - self.bas, self.son - self.bas, vurus, ses, t, bicim, cikti);
+        }
         for tas in &self.taslar {
             let Some(d) = self.durus(tas, t) else { continue };
             let nabiz = 1.0 + 0.022 * vurus * self.guc;
-            let (mut renk, mut isik, mut sol) = (tas.renk, d.isik + vurus * 0.12 - tas.yanki as f32 * 0.12, 0.0);
+            let (mut renk, mut isik, mut sol) = (tas.renk, d.isik + vurus * 0.12 - tas.yanki as f32 * 0.12 + tas.parilti * (1.0 + 0.6 * vurus), 0.0);
             let harf = !tas.levha && tas.yanki == 0;
             match self.yuzey {
                 Yuzey::Neon if harf => {

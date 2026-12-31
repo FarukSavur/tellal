@@ -1,39 +1,29 @@
-//! Bölüm eşleme denemesi: `bolumdene sarki.mp3 sozler.txt bas son [ilk-satir son-satir]`
-//! Bölümün zamanlarını bütün şarkının zamanlarıyla karşılaştırır; sözler yazılmaz.
-use tellal::{bolum, proje, ses, soz};
+//! Bölüm eşleme denemesi: `bolumdene sarki.mp3 sozler.txt bas son [tam|yari|yok]`
+//! `yari` her ikinci satırı, `yok` bölümde söylenen bütün satırları sözlerden çıkarır; sözler yazılmaz.
+use tellal::{proje, soz};
 
 fn main() -> anyhow::Result<()> {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let sozler = std::fs::read_to_string(&a[1])?;
-    let t = std::time::Instant::now();
-    let o = bolum::olc(&ses::oku(a[0].as_ref(), 11025, 1)?, 11025);
-    println!("öneriler ({:.1} sn): {:?} {:?} {:?} / {:.1}", t.elapsed().as_secs_f32(), o.oner(15.0), o.oner(30.0), o.oner(60.0), o.sure);
-    let tam = proje::zamanla(a[0].as_ref(), &sozler, None, false, |_, _| ())?;
-    let (x, y): (f32, f32) = (a[2].parse()?, a[3].parse()?);
-    let sozler = if a.len() > 5 {
-        let (i, s): (usize, usize) = (a[4].parse()?, a[5].parse()?);
-        let k = soz::coz(&sozler);
-        (i..=s).map(|n| k.iter().filter(|k| k.satir == n).map(|k| k.metin.as_str()).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\n")
-    } else {
-        sozler
+    let bolum = Some((a[2].parse()?, a[3].parse()?));
+    let zamanla = |s: &str| proje::zamanla(a[0].as_ref(), s, bolum, false, |_, _| ());
+    let tam = zamanla(&sozler)?;
+    let sade = |s: &proje::Sonuc| s.kelimeler.iter().map(|k| (soz::sade(&k.metin), k.bas)).collect::<Vec<_>>();
+    let soylenen = sade(&tam);
+    let satir = |s: &str| s.split_whitespace().map(soz::sade).collect::<Vec<_>>();
+    let sozler: Vec<&str> = match a.get(4).map(String::as_str) {
+        Some("yari") => sozler.lines().step_by(2).collect(),
+        Some("yok") => sozler.lines().filter(|s| satir(s).iter().filter(|k| soylenen.iter().any(|b| b.0 == **k)).count() * 2 < satir(s).len()).collect(),
+        _ => sozler.lines().collect(),
     };
     let t = std::time::Instant::now();
-    let b = proje::zamanla(a[0].as_ref(), &sozler, Some((x, y)), false, |_, _| ())?;
-    let icte: Vec<_> = tam.kelimeler.iter().filter(|k| (x..y).contains(&((k.bas + k.son) / 2.0))).collect();
-    let ayni = b.kelimeler.iter().filter(|k| icte.iter().any(|i| i.metin == k.metin && (i.bas - x - k.bas).abs() < 0.3)).count();
-    // Yerleşmeyen kelimeler: tam şarkıdaki anı ve güveni.
-    for i in &icte {
-        if !b.kelimeler.iter().any(|k| i.metin == k.metin && (i.bas - x - k.bas).abs() < 0.3) {
-            print!("{:.1}:{:.2} ", i.bas, i.guven);
-        }
-    }
-    println!();
-    let g = |k: &[&proje::Zamanli]| k.iter().map(|k| k.guven - 0.12).sum::<f32>();
-    println!("puan: bölüm {:.2}, tam {:.2}", g(&b.kelimeler.iter().collect::<Vec<_>>()), g(&icte));
+    let s = zamanla(&sozler.join("\n"))?;
+    let b = sade(&s);
+    let ayni = soylenen.iter().filter(|x| b.iter().any(|y| (x.1 - y.1).abs() < 0.4 && soz::benzerlik(&x.0, &y.0) >= 0.6)).count();
     println!(
-        "bölüm {:.1} sn'de: verilen {}, {} kelime (ilk {}), tam şarkıda bu aralıkta {}, aynı yerde {ayni}, kuşkulu {}, öneri {:?}, satırlar {:?}",
-        t.elapsed().as_secs_f32(), soz::coz(&sozler).len(), b.kelimeler.len(), b.ilk, icte.len(), b.kelimeler.iter().filter(|k| k.kuskulu).count(), b.oneri,
-        icte.first().map(|k| k.satir).zip(icte.last().map(|k| k.satir)),
+        "{} {:?}: söylenen {}, bulunan {}, aynı yerde {ayni}, sesten eklenen {}, kuşkulu {}, güven {:.2}, yeni yazı {}, {:.0} sn",
+        a[1].rsplit('/').next().unwrap(), a.get(4), soylenen.len(), b.len(), s.duyulan, s.kelimeler.iter().filter(|k| k.kuskulu).count(),
+        s.kelimeler.iter().map(|k| k.guven).sum::<f32>() / s.kelimeler.len().max(1) as f32, s.sozler.is_some(), t.elapsed().as_secs_f32()
     );
     Ok(())
 }

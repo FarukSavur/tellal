@@ -44,9 +44,16 @@ fn main() -> anyhow::Result<()> {
     let ses = ses.map(|o| sahne::ses::Ses::olc(&o, 22050));
     // DUVAR verilirse söz duvarı tarzı.
     let tarz = if std::env::var("DUVAR").is_ok() { sahne::Tarz::Duvar } else { sahne::Tarz::Karisik };
-    let sus = sahne::gorsel::Sus { ses: ses.as_ref(), hiz: std::env::var("HIZ").is_ok(), tarz, ..g.sus() };
+    let sec = |ad: &str| std::env::var(ad).ok().map(|v| serde_json::from_str(&format!("\"{v}\"")).unwrap());
+    let marka = sahne::Marka { hesap: std::env::var("HESAP").unwrap_or_default(), kisa: std::env::var("KISA").unwrap_or_default(), ..Default::default() };
+    let paletler = std::env::var("KAPAK").map(|y| tellal::kapak::paletler(y.as_ref(), &s.vuruslar, s.sure)).unwrap_or_default();
+    eprintln!("paletler {paletler:?}");
+    let sus = sahne::gorsel::Sus { acilis: sec("ACILIS").unwrap_or_default(), kapanis: std::env::var("KAPANIS").ok().map(|v| serde_json::from_str(&format!("\"{v}\"")).unwrap()).unwrap_or_default(), marka: Some(&marka), kafiye: std::env::var("KAFIYE").is_ok(), punch: std::env::var("PUNCH").is_ok(), paletler: &paletler,  ses: ses.as_ref(), hiz: std::env::var("HIZ").is_ok(), tarz, ..g.sus() };
     let k = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, b, a_tohum, &baslik, sus);
     if a[4] == "liste" {
+        println!("süre {:.2}", k.sure);
+        let u = sahne::siir::kafiyeler(&s.kelimeler);
+        println!("kafiyeli {}", u.iter().zip(&s.kelimeler).filter_map(|(u, k)| u.map(|u| format!("{:.1}:{}", k.son, u.0))).collect::<Vec<_>>().join(" "));
         for s in &k.sahneler {
             let ad = format!("{:?}", s.tur);
             let ad: String = ad.chars().take_while(|c| c.is_alphabetic()).collect();
@@ -72,7 +79,7 @@ fn main() -> anyhow::Result<()> {
             ad: &a[1],
             aralik: match std::env::var("ARALIK") {
                 Ok(a) => a.split_once('-').map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap(),
-                Err(_) => (0.0, s.sure),
+                Err(_) => (0.0, k.sure),
             },
             kayma: None,
             fps: 60,

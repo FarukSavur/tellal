@@ -1,7 +1,7 @@
 //! Bir şarkının zamanlanması ve sonucun saklanması.
 
 use crate::hizala::{self, KARE};
-use crate::{ayir, modeller, sagla, ses, soz};
+use crate::{ayir, eslestir, modeller, sagla, ses, soz};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -11,6 +11,9 @@ pub struct Zamanli {
     pub metin: String,
     pub satir: usize,
     pub geri: bool,
+    /// Düette söyleyenin sırası.
+    #[serde(default)]
+    pub kisi: Option<u8>,
     pub bas: f32,
     pub son: f32,
     pub guven: f32,
@@ -34,6 +37,13 @@ pub struct Sonuc {
     /// Bölüm bir satırı ortasından kesiyorsa satırlara uyan en yakın bölüm.
     #[serde(default)]
     pub oneri: Option<(f32, f32)>,
+    /// Söylenenler yazılan sözlerin kesintisiz bir parçası değilse söylendiği sırayla sözler.
+    /// `kelimeler` ve `ilk` o zaman bu yazıya göredir.
+    #[serde(default)]
+    pub sozler: Option<String>,
+    /// Yazılan sözlerde bulunmayıp seslerden çıkarılan kelime sayısı.
+    #[serde(default)]
+    pub duyulan: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,7 +57,9 @@ pub enum Adim {
 }
 
 /// Sonuç biçimi değişince artar; eski kayıtlar kullanılmaz.
-const SURUM: u32 = 3;
+const SURUM: u32 = 4;
+/// Saklanan harf olasılıklarının biçimi.
+const OLASILIK: u32 = 3;
 /// Bundan uzun kayıtta hizalama tablosu belleğe sığmayabilir (sn).
 const EN_UZUN: f32 = 20.0 * 60.0;
 
@@ -90,7 +102,7 @@ pub fn zamanla(
         std::fs::read(&kayit).ok().and_then(|v| serde_json::from_slice(&v).ok());
     let deneme = match eski {
         Some(mut s) if sabit || !yeniden_sina(&s, modeller::whisper().is_some()) => {
-            if s.oneri.is_none() && s.ilk == 0 && bolum.is_none() {
+            if bolum.is_none() {
                 kopuklari_bagla(&mut s.kelimeler);
             }
             return Ok(s);
@@ -116,7 +128,7 @@ pub fn zamanla(
     let bolum = bolumu_duzelt(bolum, tam_sure)?;
     let olasilik = {
         // Başka bölüm seçilince ses yeniden dinlenmez.
-        let y = klasor.join(format!("olasilik{SURUM}.f32"));
+        let y = klasor.join(format!("olasilik{OLASILIK}.f32"));
         match ayir::yukle(&y).map(|v| v.as_chunks::<{ hizala::HARF }>().0.to_vec()).filter(|o| !o.is_empty()) {
             Some(o) => o,
             None => {
@@ -134,33 +146,20 @@ pub fn zamanla(
         }
         None => 0..olasilik.len(),
     };
-    let hepsi = &olasilik;
     let olasilik = &olasilik[kare.clone()];
     let ornek = (hizala::HZ as f32 * KARE) as usize;
     let vokal = &ayrik.vokal[kare.start * ornek..if bolum.is_some() { kare.end * ornek } else { ayrik.vokal.len() }];
     let sure = vokal.len() as f32 / hizala::HZ as f32;
-    let (mut ilk, mut z) = if bolum.is_some() {
-        // Sözlerin tamamı da, tam bu bölümünki de, bölümden biraz fazlası da verilmiş olabilir.
-        let parca = hizala::parcayi_yerlestir(olasilik, &sade);
-        let tam = hizala::yerlestir(hepsi, &sade, &[]);
-        let tam = tam.into_iter().map(|y| icine(y?, &kare)).collect::<Vec<_>>();
-        // Bölüme sığmayacak kadar söz zorla yerleştirilmez.
-        let harf = sade.iter().map(|k| k.chars().count()).sum::<usize>() as f32;
-        let zorla = if harf < sure * 25.0 { hizala::yerlestir(olasilik, &sade, &[]) } else { Vec::new() };
-        // Kötü oturan kelime hiç oturmamıştan iyi sayılmaz.
-        let puan = |y: &[Option<hizala::Yer>]| y.iter().flatten().map(|y| y.2 - 0.12).sum::<f32>();
-        let mut yerler = tam;
-        for y in [zorla, parca] {
-            if puan(&y) > puan(&yerler) {
-                yerler = y;
-            }
+    let mut e = eslestir::bul(olasilik, &kelimeler);
+    // Bütün şarkıda yazılan sıra asıldır; ancak belirgin biçimde yanlışsa bırakılır.
+    let mut sirali = false;
+    if bolum.is_none() {
+        let y = hizala::yerlestir(olasilik, &sade, &[]);
+        sirali = !e.daha_iyi(&y);
+        if sirali {
+            e = eslestir::Eslesme { kelimeler: topla(&kelimeler, &y, sure), no: (0..kelimeler.len()).map(Some).collect() };
         }
-        let Some(a) = yerler.iter().position(Option::is_some) else { bail!(SOZ_YOK) };
-        let b = yerler.iter().rposition(Option::is_some).unwrap() + 1;
-        (a, topla(&kelimeler[a..b], &yerler[a..b], sure))
-    } else {
-        (0, topla(&kelimeler, &hizala::yerlestir(olasilik, &sade, &[]), sure))
-    };
+    }
 
     ilerleme(Adim::Saglama, 0.0);
     // Whisper bir yardımcıdır; çalışmazsa hizalama yine geçerlidir.
@@ -171,7 +170,15 @@ pub fn zamanla(
             (None, deneme + 1)
         }
     };
+    let mut eklenen = 0;
+    if !sirali {
+        e.ele(duyulan.as_deref().unwrap_or_default());
+        eklenen = e.doldur(duyulan.as_deref().unwrap_or_default(), olasilik);
+    }
+    let mut z = std::mem::take(&mut e.kelimeler);
     sagla::duzelt(&mut z, duyulan.as_deref().unwrap_or_default(), olasilik);
+    // Yazılmamış sözü kullanıcı gözden geçirsin.
+    z.iter_mut().zip(&e.no).for_each(|(k, n)| k.kuskulu |= n.is_none());
     ac(&mut z, sure);
     sirala(&mut z, sure);
     let mut vuruslar = ses::vuruslar(&ayrik.davul, ayir::DAVUL_HZ);
@@ -182,14 +189,16 @@ pub fn zamanla(
         z.iter_mut().for_each(|k| (k.bas, k.son) = (k.bas + kay, k.son + kay));
         // Dinlenen payın dışına taşan satırın asıl ucu bilinmez.
         let bitisik = |i: usize, j: usize| kelimeler.get(i).zip(kelimeler.get(j)).is_some_and(|(x, y)| x.satir == y.satir);
-        let yarim = (ilk > 0 && bitisik(ilk - 1, ilk), bitisik(ilk + z.len() - 1, ilk + z.len()));
+        let uc = |n: Option<&Option<usize>>| n.copied().flatten();
+        let yarim = (
+            uc(e.no.first()).is_some_and(|i| i > 0 && bitisik(i - 1, i)),
+            uc(e.no.last()).is_some_and(|i| bitisik(i, i + 1)),
+        );
         oneri = satira_uydur(&z, (a, b), yarim, tam_sure);
         let r = bolumdekiler(&z, (a, b));
-        if r.is_empty() {
-            bail!(SOZ_YOK);
-        }
-        ilk += r.start;
-        z = z[r].to_vec();
+        z = z[r.clone()].to_vec();
+        e.no = e.no[r].to_vec();
+        eklenen = e.no.iter().filter(|n| n.is_none()).count();
         sure = b - a;
         for k in &mut z {
             (k.bas, k.son) = ((k.bas - a).max(0.0), (k.son - a).min(sure));
@@ -200,17 +209,16 @@ pub fn zamanla(
     } else {
         kopuklari_bagla(&mut z);
     }
-    let sonuc = Sonuc { kelimeler: z, vuruslar, sure, saglandi: duyulan.is_some(), deneme, ilk, bas: bolum.map_or(0.0, |b| b.0), oneri };
+    e.kelimeler = z;
+    let (ilk, yeni_soz) = match e.bitisik() {
+        Some(i) => (i, None),
+        None => (0, Some(e.yaziya())),
+    };
+    let z = e.kelimeler;
+    let sonuc = Sonuc { kelimeler: z, vuruslar, sure, saglandi: duyulan.is_some(), deneme, ilk, bas: bolum.map_or(0.0, |b| b.0), oneri, sozler: yeni_soz, duyulan: eklenen };
     std::fs::write(&kayit, serde_json::to_vec(&sonuc)?)?;
     Ok(sonuc)
 }
-
-/// Şarkıdaki yeri dinlenen karelere göre verir; dışarıda kalan `None` olur.
-fn icine((b, s, g): hizala::Yer, kare: &std::ops::Range<usize>) -> Option<hizala::Yer> {
-    (b >= kare.start && s <= kare.end).then(|| (b - kare.start, s - kare.start, g))
-}
-
-const SOZ_YOK: &str = "Seçilen bölümde bu sözlerden hiçbiri duyulmadı. Bölümü ya da sözleri değiştir.";
 
 /// Yarısından çoğu bölümün içinde söylenen kelimeler.
 fn bolumdekiler(z: &[Zamanli], (a, b): (f32, f32)) -> std::ops::Range<usize> {
@@ -279,6 +287,7 @@ fn topla(kelimeler: &[soz::Kelime], yerler: &[Option<hizala::Yer>], sure: f32) -
                 metin: k.metin.clone(),
                 satir: k.satir,
                 geri: k.geri,
+                kisi: k.kisi,
                 bas: if y.is_some() { b as f32 * KARE } else { f32::NAN },
                 son: s as f32 * KARE,
                 guven,
@@ -417,7 +426,7 @@ mod testler {
         sirala(&mut z, 5.0);
         assert!(z.windows(2).all(|w| w[0].bas < w[1].bas && w[0].son <= w[1].bas));
         assert!(z[3].bas <= 5.0 && z[2].kuskulu && !z[1].kuskulu);
-        let s = |saglandi, deneme| Sonuc { kelimeler: vec![], vuruslar: vec![], sure: 1.0, saglandi, deneme, ilk: 0, bas: 0.0, oneri: None };
+        let s = |saglandi, deneme| Sonuc { kelimeler: vec![], vuruslar: vec![], sure: 1.0, saglandi, deneme, ilk: 0, bas: 0.0, oneri: None, sozler: None, duyulan: 0 };
         assert!(yeniden_sina(&s(false, 0), true) && !yeniden_sina(&s(false, 0), false));
         assert!(!yeniden_sina(&s(true, 0), true) && !yeniden_sina(&s(false, 3), true));
     }

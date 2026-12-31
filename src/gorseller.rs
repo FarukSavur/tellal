@@ -106,13 +106,15 @@ pub struct Hazir {
     /// Kelime sırası ve film sırası.
     pub zeminler: Vec<(usize, u16)>,
     pub filmler: Vec<Film>,
+    /// Claude'un seçtiği en vurucu satırın ilk ve son kelimesi.
+    pub vurucu: Option<(usize, usize)>,
     /// Kullanıcıya iletilecek aksaklık.
     pub uyari: Option<String>,
 }
 
 impl Hazir {
     pub fn sus(&self) -> Sus<'_> {
-        Sus { gorseller: &self.gorseller, zeminler: &self.zeminler, ..Default::default() }
+        Sus { gorseller: &self.gorseller, zeminler: &self.zeminler, vurucu: self.vurucu, ..Default::default() }
     }
 
     /// Kurguda gerçekten görünen görseller.
@@ -155,7 +157,7 @@ fn yaz(y: &Path, veri: &[u8]) {
 }
 
 /// Claude'a verilen görev değişince artar; eski planlar kullanılmaz.
-const PLAN_SURUMU: u32 = 2;
+const PLAN_SURUMU: u32 = 3;
 
 /// Aynı sözler Claude'a bir kez sorulur.
 fn claude_sec(anahtar: &str, k: &[Kelime], kok: &Path) -> Result<Plan> {
@@ -353,7 +355,8 @@ pub fn hazirla(
         k = k[r.start.min(k.len())..r.end.min(k.len())].to_vec();
         kapsa(&mut plan, r);
     }
-    let Plan { secimler, zeminler } = plan;
+    let Plan { secimler, zeminler, vurucu } = plan;
+    h.vurucu = vurucu.map(|v| (v.ilk, v.son));
     ilerleme(0.3);
     // Her ayrı arama ve şarkıda kaç kez geçtiği.
     let mut farkli: Vec<(&Secim, usize)> = Vec::new();
@@ -474,6 +477,7 @@ pub fn gorselsiz(sozler: &str, kapsam: Option<Range<usize>>, degisen: &[Degisim]
 
 /// Planı kelime aralığına indirir; numaralar aralığın başından sayılır.
 fn kapsa(p: &mut Plan, r: Range<usize>) {
+    p.vurucu = p.vurucu.filter(|v| r.contains(&v.ilk) && r.contains(&v.son)).map(|v| yonetmen::Vurucu { ilk: v.ilk - r.start, son: v.son - r.start });
     // Bölüm başlarken süren zemin görüntüsü ilk kelimeyle gelir.
     if let Some(z) = p.zeminler.iter_mut().rev().find(|z| z.kelime <= r.start) {
         z.kelime = r.start;

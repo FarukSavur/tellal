@@ -17,7 +17,7 @@ English | [Türkçe](README.tr.md)
 ## What it does
 
 - **Finds the timing by itself.** It separates the voice from the music, looks for the moment each word is sung, and checks the result with a second model. This runs on your computer.
-- **The whole song or just a part.** Choose the part on the waveform, or let Tellal suggest the best 15, 30 or 60 seconds. You can paste the full lyrics or only that part's; Tellal uses only the words sung there.
+- **The whole song or just a part.** Choose the part on the waveform, or let Tellal suggest the best 15, 30 or 60 seconds. You can paste the full lyrics or just some of them: Tellal listens to the voice, uses only the lines sung there, and adds a missing word the way it hears it.
 - **Two styles.** *Mixed* changes scene, color and layout all the time. *Word wall* builds one big dark wall of words in different fonts, and the camera flies from word to word.
 - **3D scenes.** Words fly in huge and recede, collide, fall, circle on a ring and rush through a tunnel. Letters scatter with real physics and whole scenes shatter like glass.
 - **Effects that follow the lyrics.** Words for fire throw sparks, words for bombs shake the screen, words for turning roll the camera (Turkish lyrics).
@@ -26,11 +26,16 @@ English | [Türkçe](README.tr.md)
 - **More looks.** Neon letters, a mirror floor, video playing inside the letters, words that turn to dust, glitches on strong beats.
 - **Recognizes the chorus.** The same chorus returns with the same kind of scene, a little stronger and with another image each time.
 - **Instrumental parts stay alive.** Intros, breaks and outros are split into scenes: a swirl of letters, boxes that ripple with the music, nested gates, a record. The scene tightens as the lyrics approach.
-- **Mosaic finale.** In the outro all the lyrics fly in and weave the title of the song.
+- **Names in the intro.** The artist and title move in and leave after four or five seconds. There are four intros: a hit on the beat, a street wall, a trailer and a cassette. If the lyrics start right away, the names appear in the corner.
+- **Three outros.** All the lyrics weave the title of the song, the video rewinds, or it closes with a final blow.
+- **Your signature.** Enter your handle and initials once in Settings; they go on every video and close it as a logo.
+- **Made for rap.** Rhyming syllables glow in the same color. The hardest line hits alone in the dark. With `Name:` lines in the lyrics, each voice gets its own color and side.
+- **Colors from the song.** Colors come from the cover art, or else from the song's mood.
 - **Videos without images.** Turn off "Add images" and the video has only the lyrics, scenes and effects; the lyrics are not sent anywhere.
 - **Speed gauge (optional).** A dial in the corner shows syllables per second, the syllable count and the record.
-- **Preview and shuffle.** A quick low-quality preview shows the result first; Shuffle tries other scenes and colors.
+- **Preview and shuffle.** A quick low-quality preview shows the result first; Shuffle tries other scenes and colors, and the scenes you lock stay the same.
 - **Corrections.** Drag a word on the waveform to fix its timing; doubtful words are marked. Change, remove or search the image of any word.
+- **Share package.** One button puts a portrait video, cover image, caption and hashtags in one folder.
 - **Landscape, portrait or both, 4K or 1080p**, at 60 frames per second. Songs can wait in a queue.
 
 ### Optional keys
@@ -38,7 +43,7 @@ English | [Türkçe](README.tr.md)
 Both keys are entered in Settings and kept in the desktop keyring. Without them Tellal uses its own word list and built-in silhouettes.
 
 - **[Pixabay](https://pixabay.com/api/docs/):** real cut-out photos and blurred background videos. Only the search words are sent.
-- **Claude ([Anthropic API](https://platform.claude.com/)):** reads the lyrics and chooses which word gets which image. The full lyrics are sent to Anthropic, which may keep them for 30 days, and usage is billed to your account.
+- **Claude ([Anthropic API](https://platform.claude.com/)):** reads the lyrics and chooses which word gets which image and which line hits hardest. The full lyrics are sent to Anthropic, which may keep them for 30 days, and usage is billed to your account.
 
 Videos are saved in `Tellal` inside your videos folder.
 

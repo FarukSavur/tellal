@@ -1,7 +1,7 @@
 {
   "kimlik": "tellal",
   "ad": "Tellal",
-  "surum": "0.4.1",
+  "surum": "0.5.0",
   "program": "tellal",
   "uygulama_kimligi": "io.tellal.Tellal",
   "renk": ["#ffc02e", "#c4202c"],
@@ -20,10 +20,13 @@
       "Kelimeler dev boyda girip uzaklaşır, çarpışır, düşer; sahne cam gibi kırılır.",
       "Önemli kelimelerde polis arabası, telefon, uçak gibi nesneler gelir; siren sözünde ışıklar yanar. İstemezsen görseller kapanır.",
       "İsteğe bağlı: Pixabay anahtarınla gerçek fotoğraf ve arka plan videosu kullanır, Claude anahtarınla görselleri sözlerin anlamına göre seçtirir. Claude'a sözlerin tamamı gönderilir.",
+      "Girişte sanatçı ve şarkı adı hareketle gelir; dört giriş ve üç çıkış vardır, uygununu Tellal seçer.",
+      "Hesap adın ve logon her videoya konur; tek düğmeyle dikey video, kapak, açıklama ve etiketler hazırlanır.",
+      "Kafiyeler aynı renkte parlar, en vurucu satır tek başına patlar, düette her sesin rengi ayrıdır.",
       "Nakaratı tanır; her seferinde biraz daha güçlü ve başka bir görselle gösterir.",
       "İsteğe bağlı okuma hızı göstergesi saniyede söylenen heceyi, toplamı ve rekoru gösterir.",
       "Yatay, dikey ya da ikisi birden, 4K veya 1080p, saniyede 60 kare.",
-      "Hızlı önizleme, karıştırma, kelime zamanı ve görsel düzeltme."
+      "Hızlı önizleme, sahne kilitleyerek karıştırma, kelime zamanı ve görsel düzeltme."
     ],
     "en": [
       "Finds the timing of the lyrics by itself, on your computer.",
@@ -31,20 +34,31 @@
       "Words fly in huge and recede, collide and fall; scenes shatter like glass.",
       "Objects such as a police car, a phone or a plane appear with important words; sirens light up the scene. Images can be turned off.",
       "Optional: with your Pixabay key it uses real photos and background videos, and with your Claude key the images are chosen by the meaning of the lyrics. The full lyrics are sent to Claude.",
+      "The artist and title move in at the start; there are four intros and three outros, and Tellal picks what suits the song.",
+      "Your handle and logo go on every video; one button prepares a portrait video, cover, caption and hashtags.",
+      "Rhymes glow in the same color, the hardest line hits alone, and in duets each voice has its own color.",
       "Recognizes the chorus and makes it a little stronger each time, with another image.",
       "An optional gauge shows syllables per second, the total and the record.",
       "Landscape, portrait or both, 4K or 1080p, at 60 frames per second.",
-      "Quick preview, shuffle, and correction of word timing and images."
+      "Quick preview, shuffle with locked scenes, and correction of word timing and images."
     ]
   },
   "yenilikler": {
     "tr": [
-      "Görsel ekle anahtarı: kapatırsan videoda yalnız sözler, sahneler ve efektler olur; sözler Claude'a gönderilmez.",
-      "Claude'un seçtiği nesnenin fotoğrafı bulunamazsa yerine ilgisiz bir siluet gelmez."
+      "Sanatçı ve şarkı adı girişte hareketle gelir, birkaç saniye sonra gider. Dört yeni giriş ve üç yeni çıkış var.",
+      "Sözlerin tamamını ya da bir kısmını yapıştırabilirsin: Tellal seçtiğin bölümde söyleneni sesten bulur.",
+      "Ayarlardaki Marka bölümüne yazdığın hesap adı her videoda durur, baş harflerin kapanışta logo olur.",
+      "Paylaşıma hazırla düğmesi dikey videoyu, kapağı, açıklamayı ve etiketleri tek klasöre koyar.",
+      "Kafiye vurgusu, tek başına patlayan vurucu satır, şarkının kapağına göre renk ve düette ayrı renkler.",
+      "Beğendiğin sahneyi kilitle; karıştırınca yalnız ötekiler değişir."
     ],
     "en": [
-      "Add images switch: turn it off and the video has only the lyrics, scenes and effects; the lyrics are not sent to Claude.",
-      "When no photo is found for the object Claude chose, an unrelated silhouette no longer takes its place."
+      "The artist and title move in at the start and leave after a few seconds. There are four new intros and three new outros.",
+      "Paste all or only some of the lyrics: Tellal finds what is sung in the chosen part from the audio.",
+      "The handle you enter under Brand in the settings stays on every video, and your initials close it as a logo.",
+      "Prepare to share puts the portrait video, cover, caption and hashtags in one folder.",
+      "Rhyme highlights, a hardest line that hits alone, colors from the song's cover and separate colors in duets.",
+      "Lock a scene you like; shuffling changes only the others."
     ]
   },
   "ekran": { "tr": "docs/ekran.png", "en": "docs/ekran-en.png" },

@@ -215,7 +215,7 @@ pub fn sec(k: &[Kelime]) -> Plan {
             Some(Secim { kelime: i, arama: arama.into(), yedek, hareket: hareket(h), siren })
         })
         .collect();
-    Plan { secimler, zeminler: yerler(k) }
+    Plan { secimler, zeminler: yerler(k), vurucu: None }
 }
 
 /// Sözün sözlükteki silueti.

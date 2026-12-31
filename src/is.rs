@@ -6,9 +6,10 @@ use crate::cizim::motor::{Cikti, Motor};
 use crate::gorseller::{self, Degisim, Gorunen};
 use crate::kayit::{self, Kalite};
 use crate::proje::{self, Adim, Zamanli};
-use crate::sahne::{self, Baslik, Bicim, Tarz};
+use crate::sahne::perde::{Acilis, Kapanis};
+use crate::sahne::{self, Baslik, Bicim, Kilitler, Marka, SahneYeri, Tarz};
 use crate::sahne::{gorsel::Sus, ses::Ses};
-use crate::{ses, surec};
+use crate::{kapak, paket, ses, surec};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
@@ -47,6 +48,27 @@ pub struct Istek {
     /// Sözlere görsel eklenir. Kapalıysa yalnız `degisen` içindekiler gelir.
     #[serde(default = "acik")]
     pub gorsel: bool,
+    #[serde(default)]
+    pub acilis: Acilis,
+    #[serde(default)]
+    pub kapanis: Kapanis,
+    #[serde(default)]
+    pub marka: Marka,
+    /// Kafiyeli heceler parlar.
+    #[serde(default = "acik")]
+    pub kafiye: bool,
+    /// En vurucu satır tek başına patlar.
+    #[serde(default = "acik")]
+    pub punch: bool,
+    /// Renkler kapak resminden ya da şarkının havasından gelir.
+    #[serde(default = "acik")]
+    pub renk: bool,
+    /// Karıştırılınca değişmeyecek sahneler.
+    #[serde(default)]
+    pub kilitler: Kilitler,
+    /// Video, kapak ve açıklamasıyla paylaşım klasörüne konur.
+    #[serde(default)]
+    pub paket: bool,
 }
 
 fn acik() -> bool {
@@ -62,6 +84,13 @@ pub struct Cozum {
     pub gorseller: Vec<Gorunen>,
     /// Bölüm bir satırı kesiyorsa satırlara uyan bölüm (sn).
     pub oneri: Option<(f32, f32)>,
+    /// Sözlü sahnelerin yerleri; beğenilen sahne bunlarla kilitlenir.
+    #[serde(default)]
+    pub sahneler: Vec<SahneYeri>,
+    #[serde(default)]
+    pub kapak: f32,
+    #[serde(default)]
+    pub sure: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -83,6 +112,7 @@ fn yap(i: &Istek) -> Result<Haber> {
     // Ekran kartı uygun değilse dakikalar süren zamanlamadan önce bildirilir.
     drop(Motor::yeni(64, 64, Cikti::Nv12)?);
     let mut s = proje::zamanla(&i.sarki, &i.sozler, i.bolum, i.ilk.is_some(), |a, o| bildir(&Haber::Ilerleme(a, o)))?;
+    let sozler = s.sozler.as_ref().unwrap_or(&i.sozler);
     let kapsam = i.bolum.map(|_| s.ilk..s.ilk + s.kelimeler.len());
     // Saklanan sonuç silinip sözler başka türlü eşlendiyse düzeltmeler başka kelimelere düşerdi.
     let uyar = i.ilk.is_none_or(|n| n == s.ilk) && i.kelimeler.as_ref().is_none_or(|k| k.len() == s.kelimeler.len());
@@ -93,13 +123,18 @@ fn yap(i: &Istek) -> Result<Haber> {
     let degisen = if uyar { &i.degisen[..] } else { &[] };
     let kok = gorseller::klasor();
     let mut g = if i.gorsel {
-        gorseller::hazirla(&i.sozler, kapsam, degisen, &i.anahtarlar, &kok, i.tohum, &|o| bildir(&Haber::Ilerleme(Adim::Gorsel, o)))
+        gorseller::hazirla(sozler, kapsam, degisen, &i.anahtarlar, &kok, i.tohum, &|o| bildir(&Haber::Ilerleme(Adim::Gorsel, o)))
     } else {
-        gorseller::gorselsiz(&i.sozler, kapsam, degisen, &kok)
+        gorseller::gorselsiz(sozler, kapsam, degisen, &kok)
     };
+    let mut not = |u: String| g.uyari = Some(g.uyari.take().map_or(u.clone(), |e| format!("{u}\n{e}")));
     if !uyar {
-        let u = "Sözler bu kez başka türlü eşlendi, düzeltmelerin uygulanamadı.";
-        g.uyari = Some(g.uyari.take().map_or(u.into(), |e| format!("{u}\n{e}")));
+        not("Sözler bu kez başka türlü eşlendi, düzeltmelerin uygulanamadı.".into());
+    }
+    if s.kelimeler.is_empty() {
+        not("Bu bölümde söz duyulmadı; video sözsüz yapıldı.".into());
+    } else if s.duyulan > 0 && i.kelimeler.is_none() {
+        not(format!("{} kelime yazdığın sözlerde yoktu, şarkıdan duyulduğu gibi eklendi. Düzelt sayfasından bakabilirsin.", s.duyulan));
     }
     bildir(&Haber::Ilerleme(Adim::Kayit, 0.0));
     let kayma = i.bolum.map(|_| s.bas);
@@ -107,10 +142,24 @@ fn yap(i: &Istek) -> Result<Haber> {
     let ses = ses::oku(&i.sarki, 22050, 1)
         .map(|o| {
             let ilk = (kayma.unwrap_or(0.0) * 22050.0) as usize;
-            Ses::olc(&o[ilk.min(o.len())..((ilk as f32 + s.sure * 22050.0) as usize).min(o.len())], 22050)
+            // Son kart bölümü biraz aşabilir.
+            Ses::olc(&o[ilk.min(o.len())..((ilk as f32 + (s.sure + 12.0) * 22050.0) as usize).min(o.len())], 22050)
         })
         .unwrap_or_default();
-    let sus = Sus { ses: Some(&ses), hiz: i.hiz, tarz: i.tarz, ..g.sus() };
+    let paletler = if i.renk { kapak::paletler(&i.sarki, &s.vuruslar, s.sure) } else { Vec::new() };
+    let sus = Sus {
+        ses: Some(&ses),
+        hiz: i.hiz,
+        tarz: i.tarz,
+        acilis: i.acilis,
+        kapanis: i.kapanis,
+        marka: Some(&i.marka),
+        kafiye: i.kafiye,
+        punch: i.punch,
+        paletler: &paletler,
+        kilit: uyar.then_some(&i.kilitler),
+        ..g.sus()
+    };
     let kurgu = sahne::kur(&s.kelimeler, &s.vuruslar, s.sure, i.bicim, i.tohum, &i.baslik, sus);
     if i.kalite == Kalite::Onizleme {
         eskileri_sil(&i.klasor);
@@ -124,7 +173,7 @@ fn yap(i: &Istek) -> Result<Haber> {
             boyut: kayit::boyut(i.bicim, i.kalite),
             klasor: &i.klasor,
             ad: &video_adi(i),
-            aralik: (0.0, s.sure),
+            aralik: (0.0, kurgu.sure),
             kayma,
             fps: i.kalite.fps(),
         },
@@ -133,7 +182,16 @@ fn yap(i: &Istek) -> Result<Haber> {
             true
         },
     )?;
-    let cozum = Cozum { gorseller: g.gorunenler(&kurgu.gorselliler()), kelimeler: s.kelimeler, ilk: s.ilk, oneri: s.oneri };
+    let cozum = Cozum { gorseller: g.gorunenler(&kurgu.gorselliler()), kelimeler: s.kelimeler, ilk: s.ilk, oneri: s.oneri, sahneler: kurgu.sahne_yerleri(), kapak: kurgu.kapak_ani(), sure: kurgu.sure };
+    // Paket olmazsa bitmiş video yine de kullanıcınındır.
+    let video = match i.paket.then(|| paket::yap(&video, cozum.kapak, &i.baslik, &i.marka, true)) {
+        Some(Ok(v)) => v,
+        Some(Err(h)) => {
+            g.uyari = Some(g.uyari.take().map_or(h.to_string(), |e| format!("{h}\n{e}")));
+            video
+        }
+        None => video,
+    };
     Ok(Haber::Bitti { video, cozum, pixabay: !(g.fotolar.is_empty() && g.filmler.is_empty()), uyari: g.uyari })
 }
 
@@ -273,6 +331,14 @@ mod testler {
             anahtarlar: Default::default(),
             hiz: false,
             gorsel: true,
+            acilis: Acilis::Otomatik,
+            kapanis: Kapanis::Otomatik,
+            marka: Marka::default(),
+            kafiye: true,
+            punch: true,
+            renk: true,
+            kilitler: Kilitler::default(),
+            paket: false,
         }
     }
 

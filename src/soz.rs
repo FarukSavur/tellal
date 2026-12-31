@@ -6,6 +6,8 @@ pub struct Kelime {
     pub satir: usize,
     /// Parantez içindeki geri vokal.
     pub geri: bool,
+    /// Düette söyleyenin sırası; tek kişilik ya da birlikte söylenen yerde yoktur.
+    pub kisi: Option<u8>,
 }
 
 /// Dosyadaki yazıyı okur. UTF-8 değilse eski Windows Türkçesi sayılır.
@@ -71,8 +73,49 @@ fn tekrari_ayir(s: &str) -> (&str, usize) {
     (s, 1)
 }
 
+/// Düette herkesin birlikte söylediği yerin adı.
+const BIRLIKTE: &str = "Birlikte";
+
+/// Satırın söylediği kişi: `[Verse 1: Biri]`, `Verse 1: Biri` ya da tek başına `Biri:`.
+fn kisi_adi(s: &str) -> Option<&str> {
+    const SOZ: [&str; 8] = ["dedi", "diyo", "sordu", "söyle", "dinle", "bak", "ama", "hey"];
+    let s = s.trim();
+    let ic = s.strip_prefix('[').and_then(|s| s.strip_suffix(']'));
+    let (ad, kalan) = ic.unwrap_or(s).split_once(':')?;
+    let kalan = tekrari_ayir(kalan).0;
+    let isim = if kalan.is_empty() {
+        (ic.is_none() && !bolum_adi(s)).then_some(ad)?
+    } else {
+        (bolum_adi(&format!("{ad}:")) && (ic.is_some() || ad.chars().any(|h| h.is_ascii_digit()))).then_some(kalan)?
+    }
+    .trim();
+    let buyuk = |k: &str| k.chars().next().is_some_and(|h| h.is_uppercase() || h.is_ascii_digit());
+    let kucuk = kucult(isim);
+    let uygun = (1..=4).contains(&isim.split_whitespace().count())
+        && isim.split_whitespace().all(|k| buyuk(k) || k == "&" || k == "ve")
+        && !SOZ.iter().any(|s| kucuk.starts_with(s));
+    uygun.then_some(isim)
+}
+
+/// Birden çok kişi tek satırda anılıyorsa sözü birlikte söylerler.
+fn tek_kisi(ad: &str) -> bool {
+    kucult(ad) != kucult(BIRLIKTE) && !ad.contains(['&', ',', '+']) && !ad.contains(" ve ")
+}
+
+/// Düetteki kişiler, ilk göründükleri sırayla. Tek kişi varsa düet değildir.
+fn kisiler(sozler: &str) -> Vec<String> {
+    let mut l: Vec<String> = Vec::new();
+    for ad in sozler.lines().filter_map(kisi_adi).filter(|a| tek_kisi(a)) {
+        let ad = kucult(ad);
+        if !l.contains(&ad) {
+            l.push(ad);
+        }
+    }
+    if l.len() < 2 { Vec::new() } else { l }
+}
+
 /// Yalnız şarkının sözleri kalır: köşeli parantezler, bölüm adları ve zaman etiketleri
-/// silinir, `x2` gibi tekrarlar açık yazılır.
+/// silinir, `x2` gibi tekrarlar açık yazılır. Düette kimin söylediği `Biri:` satırıyla kalır.
 pub fn ayikla(sozler: &str) -> String {
     let mut cikti: Vec<String> = Vec::new();
     // Kıtanın başladığı yer ve başlığının istediği tekrar.
@@ -83,7 +126,10 @@ pub fn ayikla(sozler: &str) -> String {
             cikti.extend(kita.iter().cloned());
         }
     };
-    for s in temizle(sozler).lines() {
+    let sozler = temizle(sozler);
+    let duet = !kisiler(&sozler).is_empty();
+    let mut kisi = String::new();
+    for s in sozler.lines() {
         let s = s.trim();
         let ic = s.strip_prefix('[').and_then(|s| s.strip_suffix(']')).filter(|i| !i.contains('['));
         let (mut govde, n) = tekrari_ayir(ic.unwrap_or(s));
@@ -102,6 +148,15 @@ pub fn ayikla(sozler: &str) -> String {
                 cikti.push(String::new());
             }
             (bas, kat) = (cikti.len(), if s.is_empty() { 1 } else { n });
+            if duet && !s.is_empty() {
+                let ad = kisi_adi(s).filter(|a| tek_kisi(a)).unwrap_or(BIRLIKTE);
+                // Söyleyen değişmediyse yeniden yazılmaz.
+                if ad != kisi && (ad != BIRLIKTE || !kisi.is_empty()) {
+                    cikti.push(format!("{ad}:"));
+                    kisi = ad.into();
+                    bas += 1;
+                }
+            }
             continue;
         }
         if govde.is_empty() {
@@ -114,6 +169,12 @@ pub fn ayikla(sozler: &str) -> String {
                 bitir(&mut cikti, bas, n);
                 bas = cikti.len();
             }
+            continue;
+        }
+        if duet && let Some(ad) = kisi_adi(s) {
+            cikti.push(format!("{ad}:"));
+            kisi = ad.into();
+            bas = cikti.len();
             continue;
         }
         let mut soz = String::new();
@@ -137,8 +198,17 @@ pub fn ayikla(sozler: &str) -> String {
 pub fn coz(sozler: &str) -> Vec<Kelime> {
     let mut kelimeler = Vec::new();
     let mut satir = 0;
-    for s in temizle(sozler).lines() {
+    let sozler = temizle(sozler);
+    let kisiler = kisiler(&sozler);
+    let mut kisi = None;
+    for s in sozler.lines() {
         let s = s.trim();
+        if !kisiler.is_empty()
+            && let Some(ad) = kisi_adi(s)
+        {
+            kisi = kisiler.iter().position(|k| tek_kisi(ad) && *k == kucult(ad)).map(|i| i as u8);
+            continue;
+        }
         if s.is_empty() || (s.starts_with('[') && s.ends_with(']')) {
             continue;
         }
@@ -152,7 +222,7 @@ pub fn coz(sozler: &str) -> Vec<Kelime> {
                 .filter(|h| !matches!(h, '(' | ')' | '"' | '“' | '”' | '\u{feff}'))
                 .collect();
             if metin.chars().any(char::is_alphanumeric) || metin == "&" {
-                kelimeler.push(Kelime { metin, satir, geri });
+                kelimeler.push(Kelime { metin, satir, geri, kisi });
             }
             geri &= !kapandi;
         }
@@ -322,6 +392,20 @@ mod testler {
         let t = ayikla("[Nakarat x2]\na\n\nIntro\nb (3x)");
         assert_eq!(ayikla(&t), t);
         assert_eq!(ayikla("[Nakarat]\n\n[Solo]"), "");
+    }
+
+    #[test]
+    fn duette_soyleyen_kalir() {
+        let ham = "[Verse 1: Ada]\nGece iner\n\n[Nakarat]\nDuy beni\n\n[Verse 2: Can]\nYol uzar\nBiter yol";
+        let t = ayikla(ham);
+        assert_eq!(t, "Ada:\nGece iner\n\nBirlikte:\nDuy beni\n\nCan:\nYol uzar\nBiter yol");
+        assert_eq!(ayikla(&t), t);
+        let k: Vec<_> = coz(&t).iter().map(|k| (k.satir, k.kisi)).collect();
+        assert_eq!(k, [(0, Some(0)), (0, Some(0)), (1, None), (1, None), (2, Some(1)), (2, Some(1)), (3, Some(1)), (3, Some(1))]);
+        // Tek kişinin adı ve iki noktayla biten söz düet sayılmaz.
+        assert_eq!(ayikla("[Verse 1: Ada]\nbir\n[Verse 2: Ada]\niki"), "bir\n\niki");
+        assert_eq!(coz("Dedi:\ngel\nSordum ki:\nkal").len(), 5);
+        assert_eq!(coz("Ada:\nbir\nAda & Can:\niki\nCan:\nüç").iter().map(|k| k.kisi).collect::<Vec<_>>(), [Some(0), None, Some(1)]);
     }
 
     #[test]

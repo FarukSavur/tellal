@@ -3,7 +3,8 @@
 use super::arac::*;
 use super::oyun::{Durus, ONCE};
 use super::ses::Ses;
-use super::{Bicim, Tarz, matris};
+use super::perde::{Acilis, Kapanis};
+use super::{Bicim, Kilitler, Marka, Tarz, matris};
 use crate::cizim::kare::{Bicimli, HarfCiz, YaziTipi};
 use crate::cizim::nesne;
 use crate::yonetmen::Hareket;
@@ -39,6 +40,18 @@ pub struct Sus<'a> {
     /// Okuma hızı göstergesi istendi.
     pub hiz: bool,
     pub tarz: Tarz,
+    pub acilis: Acilis,
+    pub kapanis: Kapanis,
+    pub marka: Option<&'a Marka>,
+    /// Kafiyeli heceler aynı renkte parlar.
+    pub kafiye: bool,
+    /// En vurucu satır tek başına, karanlıkta patlar.
+    pub punch: bool,
+    /// Önceden seçilmiş vurucu satırın ilk ve son kelimesi.
+    pub vurucu: Option<(usize, usize)>,
+    /// Kullanılacak paletler; boşsa hepsi.
+    pub paletler: &'a [usize],
+    pub kilit: Option<&'a Kilitler>,
 }
 
 /// Nesnenin üst üste gelen katlarından biri.

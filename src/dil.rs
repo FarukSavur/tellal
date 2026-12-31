@@ -54,6 +54,42 @@ metinler! {
     gorsel_ekle: "Görsel ekle", "Add images";
     gorsel_ekle_acik: "Fotoğraf, siluet ve arka plan videosu. Claude anahtarın varsa sözleri okuyup o seçer",
         "Photos, silhouettes and background videos. With your Claude key, Claude reads the lyrics and picks them";
+    vurgular: "Giriş, çıkış ve vurgular", "Intro, outro and highlights";
+    otomatik: "Şarkıya uyanı seç", "Pick what suits the song";
+    acilis: "Giriş", "Intro";
+    acilis_vurus: "Vuruşla açılış", "Hit on the beat";
+    acilis_sokak: "Sokak duvarı", "Street wall";
+    acilis_fragman: "Fragman", "Trailer";
+    acilis_kaset: "Kaset", "Cassette";
+    kapanis: "Çıkış", "Outro";
+    kapanis_mozaik: "Söz mozaiği", "Lyric mosaic";
+    kapanis_geri: "Geri sarma", "Rewind";
+    kapanis_darbe: "Son darbe", "Final blow";
+    kafiye: "Kafiye vurgusu", "Rhyme highlights";
+    kafiye_acik: "Kafiyeli heceler aynı renkte parlar", "Rhyming syllables glow in the same color";
+    punch: "Punchline anı", "Punchline moment";
+    punch_acik: "En vurucu satır karanlıkta tek başına patlar", "The hardest line hits alone in the dark";
+    renk: "Şarkıya göre renk", "Colors from the song";
+    renk_acik: "Renkler kapak resminden, yoksa şarkının havasından gelir", "Colors come from the cover art, or else from the song's mood";
+    marka: "Marka", "Brand";
+    marka_acik: "Hesap adın her videoda durur, sonda logonla birlikte belirir. Boş bırakırsan imza konmaz.",
+        "Your handle stays on every video and closes it with your logo. Leave it empty for no signature.";
+    marka_hesap: "Instagram kullanıcı adı", "Instagram username";
+    marka_kisa: "Logodaki baş harfler", "Initials in the logo";
+    marka_etiket: "Her gönderiye konacak etiketler", "Hashtags for every post";
+    paylas: "Paylaşıma hazırla", "Prepare to share";
+    paylas_ipucu: "Dikey video, kapak resmi, açıklama ve etiketleri bir klasörde toplar", "Puts a portrait video, cover image, caption and hashtags in one folder";
+    paylas_bolum: "Reels için önce en çok 90 saniyelik bir bölüm seç", "For Reels, first choose a part of up to 90 seconds";
+    paylas_suruyor: "Paylaşım paketi hazırlanıyor", "Preparing the share package";
+    paylas_hazir: "Paylaşım paketin hazır", "Your share package is ready";
+    paket_eki: "Paylaşım", "Share";
+    kapak_dosyasi: "kapak.jpg", "cover.jpg";
+    aciklama_dosyasi: "açıklama.txt", "caption.txt";
+    aciklama: "Sesi aç, sonuna kadar izle. En sevdiğin satırı yoruma yaz.", "Sound on, watch to the end. Drop your favorite line in the comments.";
+    sabit_etiketler: "#şarkısözleri #müzik #reels", "#lyrics #music #reels";
+    kilitle: "Bu sahneyi kilitle", "Lock this scene";
+    kilidi_ac: "Bu sahnenin kilidini aç", "Unlock this scene";
+    kilit_ipucu: "Karıştır'a basınca kilitli sahneler aynı kalır", "Locked scenes stay the same when you shuffle";
     yap: "Videoyu yap", "Make the video";
     vazgec: "Vazgeç", "Cancel";
     adim_model: "Dinleme modeli indiriliyor", "Downloading the listening model";
@@ -142,6 +178,7 @@ metinler! {
     izle: "İzle", "Watch";
     @islev
     sonraki_kuskulu(usize): |n| format!("Sonraki kuşkulu kelime ({n})"), |n| format!("Next uncertain word ({n})");
+    kilitli(usize): |n| format!("{n} sahne kilitli"), |n| format!("{n} locked");
     kalan(u64): |s| if s < 60 { "1 dakikadan az kaldı".into() } else { format!("Yaklaşık {} dakika kaldı", s.div_ceil(60)) },
         |s| if s < 60 { "Less than a minute left".into() } else { format!("About {} min left", s.div_ceil(60)) };
     kuskulu(usize, usize): |k, t| format!("{t} kelimenin {k} tanesinin yeri kesin değil."),
